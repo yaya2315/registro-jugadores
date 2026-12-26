@@ -52,7 +52,8 @@ export function coloresPorDefecto(clave) {
   let h = 0;
   for (const c of String(clave)) h = (h * 31 + c.codePointAt(0)) >>> 0;
   const [color1, color2] = PALETA[h % PALETA.length];
-  return { color1, color2, patron: 'liso' };
+  // El diseño también sale del nombre: así es raro que dos equipos queden iguales
+  return { color1, color2, patron: PATRONES[(h >>> 7) % PATRONES.length][0] };
 }
 
 /** Color del número y de su borde, para que siempre se lea sobre la camiseta. */
@@ -87,6 +88,11 @@ const MANGA_DER = 'M244 242C252 246 256 246 260 248C286 260 298 290 304 330V404H
 const INTERIOR = 'M106 220C118 207 182 207 194 220C186 252 114 252 106 220Z';
 const CUELLO_CAMISETA = 'M104 218C112 256 188 256 196 218';
 
+const CUELLO = 'M112 170V222C120 254 180 254 188 222V170Z';
+const SOMBRA_CUELLO = 'M112 192C124 230 176 230 188 192V224C178 242 122 242 112 224Z';
+const MANDIBULA = 'M20 -10H280V146L226 162C218 184 204 200 188 211C176 219 162 222 150 222C138 222 124 219 112 211C96 200 82 184 74 162L20 146Z';
+const CABEZA = { x: 48, y: -4, width: 204, height: 272 };
+
 let contador = 0;
 
 function dibujoPatron(patron, c2) {
@@ -101,38 +107,57 @@ function dibujoPatron(patron, c2) {
   }
 }
 
-/** Grupo SVG con la camiseta de frente. */
+/** Degradado lineal negro (posición 0-1, opacidad). */
+const sombreado = (id, dir, paradas) =>
+  s('linearGradient', { id, ...dir }, ...paradas.map(([pos, op, color = '#000']) => s('stop', { offset: pos, 'stop-color': color, 'stop-opacity': op })));
+
+/**
+ * Grupo SVG con la camiseta de frente. Sin contornos: el volumen sale de sombras suaves
+ * (costados, caída de la tela y pliegues desde las axilas), para que parezca tela y no un dibujo.
+ */
 function camiseta(equipo, numero, id) {
   const { color1, color2, patron } = equipo;
-  const n = colorNumero(equipo);
-  const texto = String(numero || '').replace(/\D/g, '').slice(0, 3);
+  const texto = textoNumero(numero);
   return s(
     'g',
     {},
     s('clipPath', { id: `cm${id}` }, s('path', { d: CUERPO })),
+    sombreado(`ch${id}`, { x1: 0, y1: 0, x2: 1, y2: 0 }, [[0, 0.32], [0.16, 0.1], [0.36, 0.02], [0.5, 0.05, '#fff'], [0.66, 0.02], [0.84, 0.11], [1, 0.34]]),
+    sombreado(`cv${id}`, { x1: 0, y1: 0, x2: 0, y2: 1 }, [[0, 0.02], [0.35, 0], [1, 0.26]]),
+    s('filter', { id: `cf${id}`, x: '-20%', y: '-20%', width: '140%', height: '140%' }, s('feGaussianBlur', { stdDeviation: 5 })),
     s(
       'g',
       { 'clip-path': `url(#cm${id})` },
       s('rect', { x: -10, y: 200, width: 320, height: 210, fill: color1 }),
       ...dibujoPatron(patron, color2),
-      // Costuras de las mangas y sombra suave a los lados, para dar volumen
-      s('path', { d: 'M56 242C62 300 64 350 58 404M244 242C238 300 236 350 242 404', fill: 'none', stroke: '#000', 'stroke-opacity': 0.22, 'stroke-width': 2.5 }),
-      s('path', { d: 'M-10 200H14C4 270 30 330 22 410H-10ZM310 200H286C296 270 270 330 278 410H310Z', fill: '#000', 'fill-opacity': 0.12 }),
+      s(
+        'g',
+        { filter: `url(#cf${id})`, fill: 'none', 'stroke-linecap': 'round' },
+        s('path', { d: 'M58 262C86 286 104 300 112 334M242 262C214 286 198 304 190 340M52 322C60 350 60 380 56 412M248 322C240 350 240 380 244 412', stroke: '#000', 'stroke-opacity': 0.2, 'stroke-width': 9 }),
+        s('path', { d: 'M74 254C104 272 124 288 130 316M228 254C200 272 178 290 172 318M20 290C12 320 16 360 20 404', stroke: '#fff', 'stroke-opacity': 0.16, 'stroke-width': 7 }),
+        s('path', { d: 'M96 222C108 274 192 274 204 222', stroke: '#000', 'stroke-opacity': 0.3, 'stroke-width': 9 }),
+      ),
+      s('path', { d: 'M56 242C62 300 64 350 58 404M244 242C238 300 236 350 242 404', fill: 'none', stroke: '#000', 'stroke-opacity': 0.16, 'stroke-width': 1.5 }),
+      s('rect', { x: -4, y: 200, width: 308, height: 210, fill: `url(#ch${id})` }),
+      s('rect', { x: -4, y: 220, width: 308, height: 184, fill: `url(#cv${id})` }),
     ),
-    s('path', { d: CUERPO, fill: 'none', stroke: '#000', 'stroke-opacity': 0.28, 'stroke-width': 2 }),
-    s('path', { d: CUELLO_CAMISETA, fill: 'none', stroke: '#000', 'stroke-opacity': 0.25, 'stroke-width': 12, 'stroke-linecap': 'round' }),
-    s('path', { d: CUELLO_CAMISETA, fill: 'none', stroke: color2, 'stroke-width': 9, 'stroke-linecap': 'round' }),
-    texto
-      ? (() => {
-          const t = s('text', {
-            x: 150, y: 366, 'text-anchor': 'middle', 'font-family': 'system-ui, "Segoe UI", Arial, sans-serif', 'font-weight': 800,
-            'font-size': texto.length > 2 ? 72 : 92, fill: n.relleno, stroke: n.borde, 'stroke-width': 8, 'stroke-linejoin': 'round', 'paint-order': 'stroke',
-          });
-          t.textContent = texto;
-          return t;
-        })()
-      : null,
+    s('path', { d: CUELLO_CAMISETA, fill: 'none', stroke: oscurecer(color2, 0.72), 'stroke-width': 8 }),
+    s('path', { d: 'M105 216.500C113 253 187 253 195 216.500', fill: 'none', stroke: oscurecer(color2, 0.94), 'stroke-width': 5 }),
+    texto ? numeroSvg(texto, colorNumero(equipo)) : null,
   );
+}
+
+const textoNumero = (n) => String(n || '').replace(/\D/g, '').slice(0, 3);
+const LETRA_NUMERO = '"Barlow Condensed", "Arial Narrow", Impact, sans-serif';
+const tamanoNumero = (texto) => (texto.length > 2 ? 88 : 108);
+
+function numeroSvg(texto, { relleno, borde }) {
+  const t = s('text', {
+    x: 150, y: 372, 'text-anchor': 'middle', 'font-family': LETRA_NUMERO, 'font-weight': 700, 'font-size': tamanoNumero(texto),
+    fill: relleno, stroke: borde, 'stroke-width': 5, 'stroke-linejoin': 'round', 'paint-order': 'stroke',
+  });
+  t.textContent = texto;
+  return t;
 }
 
 /** Solo la camiseta (para la lista de equipos y el editor). */
@@ -187,23 +212,73 @@ export function jugadorSvg(jugador, equipo) {
   const e = equipoSeguro(equipo || SIN_EQUIPO);
   const id = ++contador;
   const conFoto = esRecorte(jugador.foto);
-  const cuello = s('path', { d: 'M112 170V222C120 254 180 254 188 222V170Z', fill: conFoto ? PIEL_BASE : 'currentColor' });
+  const cuello = s('path', { d: CUELLO, fill: conFoto ? PIEL_BASE : 'currentColor' });
 
   const cabeza = conFoto
-    ? s('image', { href: jugador.foto, x: 48, y: -4, width: 204, height: 272, preserveAspectRatio: 'xMidYMid meet', 'clip-path': `url(#cb${id})` })
+    ? s('image', { href: jugador.foto, ...CABEZA, preserveAspectRatio: 'xMidYMid meet', 'clip-path': `url(#cb${id})` })
     : s('ellipse', { cx: 150, cy: 128, rx: 56, ry: 72, fill: 'currentColor' });
 
   const svg = s(
     'svg',
     { viewBox: '0 0 300 400', 'aria-hidden': 'true', class: 'jugador-svg' },
     // Bajo la mandíbula se estrecha hasta el cuello: deja fuera restos de la camisa o del holograma
-    conFoto ? s('clipPath', { id: `cb${id}` }, s('path', { d: 'M20 -10H280V146L226 162C218 184 204 200 188 211C176 219 162 222 150 222C138 222 124 219 112 211C96 200 82 184 74 162L20 146Z' })) : null,
+    conFoto ? s('clipPath', { id: `cb${id}` }, s('path', { d: MANDIBULA })) : null,
     s('path', { d: INTERIOR, fill: oscurecer(e.color1, 0.45) }),
     cuello,
-    s('path', { d: 'M112 192C124 230 176 230 188 192V224C178 242 122 242 112 224Z', fill: '#000', 'fill-opacity': 0.2 }),
+    s('path', { d: SOMBRA_CUELLO, fill: '#000', 'fill-opacity': 0.2 }),
     cabeza,
     camiseta(e, jugador.camiseta, id),
   );
   svg.listo = conFoto ? tonoDePiel(jugador.foto).then((c) => cuello.setAttribute('fill', oscurecer(c, 0.92))) : Promise.resolve();
   return svg;
+}
+
+/* ---------- El mismo jugador, en un canvas (para los carnets) ---------- */
+
+/** Dibuja un SVG suelto (sin fotos dentro: Safari no siempre las pinta) ocupando 300 x 400 del canvas. */
+async function pintarSvg(ctx, ...hijos) {
+  const svg = s('svg', { viewBox: '0 0 300 400', width: 900, height: 1200 }, ...hijos);
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+  await img.decode();
+  ctx.drawImage(img, 0, 0, 300, 400);
+}
+
+/** Dibuja al jugador con su camiseta en la caja 3:4 que empieza en (x, y) y mide `ancho`. */
+export async function dibujarJugador(ctx, jugador, equipo, x, y, ancho) {
+  const e = equipoSeguro(equipo || SIN_EQUIPO);
+  const conFoto = esRecorte(jugador.foto);
+  const piel = conFoto ? oscurecer(await tonoDePiel(jugador.foto), 0.92) : '#8f9688';
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(ancho / 300, ancho / 300);
+  await pintarSvg(ctx, s('path', { d: INTERIOR, fill: oscurecer(e.color1, 0.45) }), s('path', { d: CUELLO, fill: piel }), s('path', { d: SOMBRA_CUELLO, fill: '#000', 'fill-opacity': 0.2 }));
+  if (conFoto) {
+    const img = new Image();
+    img.src = jugador.foto;
+    await img.decode();
+    ctx.save();
+    ctx.clip(new Path2D(MANDIBULA));
+    ctx.drawImage(img, CABEZA.x, CABEZA.y, CABEZA.width, CABEZA.height);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = piel;
+    ctx.beginPath();
+    ctx.ellipse(150, 128, 56, 72, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  await pintarSvg(ctx, camiseta(e, '', ++contador));
+  const texto = textoNumero(jugador.camiseta);
+  if (texto) {
+    const { relleno, borde } = colorNumero(e);
+    ctx.font = `700 ${tamanoNumero(texto)}px ${LETRA_NUMERO}`;
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = borde;
+    ctx.fillStyle = relleno;
+    ctx.strokeText(texto, 150, 372);
+    ctx.fillText(texto, 150, 372);
+  }
+  ctx.restore();
 }

@@ -90,6 +90,14 @@ documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" únic
 - Las fotos antiguas en JPEG (con fondo) se ven sin camiseta; en **Editar > Sacar del documento** se recortan de nuevo.
 - **Hay que publicar `firestore.rules` otra vez** (incluye `equipos/`). Mientras tanto se usan los colores automáticos.
 
+## Carnets para imprimir
+
+- En **Carnets** (cabecera del plantel) se descargan en **PDF** o se imprimen los carnets **de un equipo** o **de todos**. En la ficha de cada jugador, **Ver carnet** permite el PDF, imprimirlo solo o guardarlo como imagen.
+- Cada carnet mide 54 × 85.6 mm. Caben 9 por hoja (carta o A4), pegados y con líneas de corte. Cada equipo empieza siempre en una hoja nueva y dice su nombre arriba.
+- Lleva la foto con la camiseta del equipo, nombre, DUI, carnet, nacimiento, posición y número. Se puede agregar el nombre de la liga y la temporada (se recuerdan en ese dispositivo).
+- Hay que imprimir **al 100 % (tamaño real)**, sin «ajustar a la página».
+- El PDF se arma en el navegador (`js/pdf.js`), sin enviar los datos a ningún servicio.
+
 ## Un jugador nunca se repite
 
 - **En pantalla:** apenas se lee o se escribe un DUI o carnet que ya existe, el formulario avisa de quién es (con su foto y equipo) y el botón pasa a **Actualizar ficha**. Al guardar se actualiza esa ficha con lo nuevo, por si lo anterior estaba mal; lo que se deje en blanco se conserva, y no se crea otro jugador.
@@ -103,6 +111,7 @@ documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" únic
 ```
 node test/parser.test.mjs    # lectura de datos, dígito verificador, claves de documento
 node test/zip.test.mjs       # respaldo ZIP (se extrae con tar para validar)
+node test/carnets.test.mjs   # hojas de carnets, corte y PDF
 node test/equipos.test.mjs   # colores de camiseta y cambio de nombre de equipos
 node test/backend.test.mjs   # guardado sin repetidos, contra un Firestore simulado
 ```
@@ -111,7 +120,7 @@ Los registros guardados con la primera versión (un documento por registro, camp
 
 ## Modo demostración (solo en tu computadora)
 
-Con `npx serve .` abre `http://localhost:3000/?demo`. Usa datos de ejemplo en memoria, sin iniciar sesión y sin tocar Firebase, útil para probar la interfaz. Solo funciona en `localhost`; en la página publicada se ignora.
+Con `npx serve .` abre `http://localhost:3000/?demo`. Con `?demo&jugadores=40` se agregan jugadores inventados. Usa datos de ejemplo en memoria, sin iniciar sesión y sin tocar Firebase, útil para probar la interfaz. Solo funciona en `localhost`; en la página publicada se ignora.
 
 ## Privacidad
 

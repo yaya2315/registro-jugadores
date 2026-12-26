@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b6e4f">
+  <meta name="theme-color" content="#0c0f0a">
   <meta name="robots" content="noindex, nofollow">
   <title>Registro de jugadores</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -13,6 +13,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Jugadores">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -72,7 +74,10 @@
       <div class="hero-in">
         <div class="hero-fila">
           <h1 id="hero-titulo">Plantel</h1>
-          <button id="btn-equipos" type="button" class="btn hero-btn">Equipos y camisetas</button>
+          <div class="hero-botones">
+            <button id="btn-equipos" type="button" class="btn hero-btn">Equipos</button>
+            <button id="btn-carnets" type="button" class="btn hero-btn">Carnets</button>
+          </div>
         </div>
         <p class="hero-sub">Jugadores registrados con su DUI y carnet</p>
         <dl class="stats">
@@ -276,7 +281,6 @@
     <div id="det-contenido" class="hoja-cuerpo"></div>
     <footer class="hoja-pie">
       <button id="det-eliminar" type="button" class="btn secundario peligro">Eliminar</button>
-      <button id="det-imprimir" type="button" class="btn secundario">Imprimir</button>
       <button id="det-editar" type="button" class="btn primario">Editar</button>
     </footer>
   </dialog>
@@ -362,6 +366,55 @@
     <footer class="hoja-pie">
       <button id="btn-nuevo-equipo" type="button" class="btn primario">Nuevo equipo</button>
     </footer>
+  </dialog>
+
+  <!-- Carnets: por equipo y todos -->
+  <dialog id="dlg-carnets" class="hoja">
+    <header class="hoja-cab">
+      <h2>Carnets para imprimir</h2>
+      <button type="button" class="btn texto" data-cerrar>Cerrar</button>
+    </header>
+    <div class="hoja-cuerpo">
+      <section class="bloque" aria-label="Todos los equipos">
+        <h3>Todos los equipos</h3>
+        <p id="ca-total" class="ayuda"></p>
+        <div class="ca-todos">
+          <button id="ca-todos-pdf" type="button" class="btn primario">Descargar PDF</button>
+          <button id="ca-todos-imprimir" type="button" class="btn secundario">Imprimir todos</button>
+        </div>
+        <p id="ca-estado" class="aviso info" role="status" hidden></p>
+      </section>
+
+      <section class="bloque" aria-label="Por equipo">
+        <h3>Por equipo</h3>
+        <ul id="ca-equipos" class="ca-equipos"></ul>
+      </section>
+
+      <section class="bloque" aria-label="Datos del carnet">
+        <h3>Datos del carnet</h3>
+        <div class="campos">
+          <label class="campo"><span>Liga o torneo (opcional)</span><input id="ca-liga" maxlength="40" autocomplete="off"></label>
+          <label class="campo"><span>Temporada (opcional)</span><input id="ca-temporada" maxlength="16" autocomplete="off"></label>
+          <label class="campo"><span>Papel</span>
+            <select id="ca-papel"><option value="carta">Carta</option><option value="a4">A4</option></select>
+          </label>
+        </div>
+        <p class="ayuda">Caben 9 carnets por hoja, de 5.4 × 8.6 cm cada uno. Imprime al 100 % y recorta por las líneas.</p>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- Carnet de un jugador -->
+  <dialog id="dlg-carnet" class="cuadro">
+    <h2>Carnet del jugador</h2>
+    <div id="cu-vista" class="cu-vista"></div>
+    <p id="cu-estado" class="aviso info" role="status" hidden></p>
+    <div class="cu-botones">
+      <button id="cu-pdf" type="button" class="btn primario">Descargar PDF</button>
+      <button id="cu-imprimir" type="button" class="btn secundario">Imprimir</button>
+      <button id="cu-imagen" type="button" class="btn secundario">Imagen PNG</button>
+      <button type="button" class="btn secundario" data-cerrar>Cerrar</button>
+    </div>
   </dialog>
 
   <!-- Editor de equipo -->

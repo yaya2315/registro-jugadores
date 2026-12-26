@@ -24,6 +24,15 @@ export const CLAVES_FOTO = ['dui_frente', 'dui_reverso', 'carnet_frente', 'carne
 
 export async function crear() {
   let jugadores = SEMILLA.map((p, i) => ({ id: `demo${i + 1}`, ...p }));
+  // ?demo&jugadores=40 agrega jugadores inventados, para probar listas y hojas de carnets grandes
+  const extra = Math.min(300, Number(new URLSearchParams(location.search).get('jugadores')) || 0);
+  for (let i = 0; i < extra; i++) {
+    jugadores.push({
+      id: `extra${i}`, nombres: ['Mario', 'Kevin', 'Óscar', 'Diego'][i % 4], apellidos: `${['Alfaro', 'Bonilla', 'Cruz', 'Núñez', 'Zepeda'][i % 5]} ${i + 1}`,
+      equipo: ['Águilas FC', 'Halcones', 'Tigres del Sur'][i % 3], posicion: 'Defensa', camiseta: String((i % 40) + 2), dui: '', carnet: `EX-${1000 + i}`,
+      fechaNacimiento: '2003-05-10', telefono: '', notas: '', foto: retratoSvg('#241a14', ['#d9a27c', '#b87d56', '#8a5a3c'][i % 3]), creadoEn: hace(6 + i),
+    });
+  }
   const fotosDoc = new Map(); // `${id}/${clave}` -> dataURL
   const oyentes = new Set();
   const emitir = () => oyentes.forEach((cb) => cb(jugadores.map((p) => ({ ...p }))));

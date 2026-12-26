@@ -9,6 +9,7 @@ import { construirCsv, descargar } from './respaldo.js';
 import { construirPlanilla, construirFicha, imprimir } from './impresion.js';
 import { iniciarAdmin } from './admin.js';
 import { iniciarEquipos } from './equipos.js';
+import { iniciarCarnets } from './carnets.js';
 import { jugadorSvg, esRecorte } from './camiseta.js';
 
 /* ------------------------------------------------------------------ */
@@ -93,6 +94,7 @@ async function iniciar() {
       if (dlgForm.open) { pintarOpcionesEquipo(); pintarRetrato(); }
     },
   });
+  const carnets = iniciarCarnets({ getJugadores: () => players, equipoDe: equipos.equipoDe, toast });
   const retratoDe = (p, clase) => el('div', { class: clase }, fotoConCamiseta(p, equipos.equipoDe(p.equipo)));
 
   /* ---------- Sesión ---------- */
@@ -220,11 +222,11 @@ async function iniciar() {
   }
 
   const chipDoc = (nombre, hay) =>
-    el('span', { class: `doc-chip ${hay ? 'ok' : 'falta'}`, 'aria-label': hay ? `${nombre} registrado` : `Falta ${nombre}` }, hay ? '✓ ' : '', nombre);
+    el('span', { class: `doc-chip ${hay ? 'ok' : 'falta'}`, 'aria-label': hay ? `${nombre} registrado` : `Falta ${nombre}` }, hay ? '✓ ' : 'Falta ', nombre);
 
   function crearFila(p) {
     const e = edad(p.fechaNacimiento);
-    const meta = [e != null ? `${e} años` : '', p.posicion, p.camiseta ? `N.º ${p.camiseta}` : ''].filter(Boolean).join(' · ');
+    const meta = [e != null ? `${e} años` : '', p.posicion, p.camiseta ? `N.º\u00a0${p.camiseta}` : ''].filter(Boolean).join(' · ');
     return el(
       'li',
       {},
@@ -314,7 +316,7 @@ async function iniciar() {
 
   function renderFicha(p, fotos) {
     const e = edad(p.fechaNacimiento);
-    const chips = [p.posicion, p.camiseta ? `N.º ${p.camiseta}` : '', e != null ? `${e} años` : ''].filter(Boolean);
+    const chips = [p.posicion, p.camiseta ? `N.º\u00a0${p.camiseta}` : '', e != null ? `${e} años` : ''].filter(Boolean);
     const datos = [
       ['Nacimiento', fechaLegible(p.fechaNacimiento)],
       ['Teléfono', p.telefono ? el('a', { href: `tel:${p.telefono.replace(/[^\d+]/g, '')}`, text: p.telefono }) : ''],
@@ -353,6 +355,12 @@ async function iniciar() {
           chips.length ? el('div', { class: 'etiquetas' }, chips.map((c) => el('span', { class: 'etiqueta', text: c }))) : null,
         ),
       ),
+      el(
+        'div',
+        { class: 'ficha-acciones' },
+        el('button', { type: 'button', class: 'btn secundario', text: 'Ver carnet', onclick: () => carnets.abrirUno(p) }),
+        el('button', { type: 'button', class: 'btn secundario', text: 'Imprimir ficha', onclick: () => imprimirFicha(p) }),
+      ),
       el('div', { class: 'doc-cards' }, bloqueDoc('dui', 'DUI', p.dui), bloqueDoc('carnet', 'Carnet de fútbol', p.carnet)),
       datos.length
         ? el('dl', { class: 'datos' }, datos.map(([k, v]) => el('div', {}, el('dt', { text: k }), el('dd', {}, v))))
@@ -372,12 +380,10 @@ async function iniciar() {
     if (detalleId === id) renderFicha(p, fotos);
   }
 
-  $('#det-imprimir').addEventListener('click', async () => {
-    const p = players.find((x) => x.id === detalleId);
-    if (!p) return;
+  async function imprimirFicha(p) {
     const { fotos } = await cargarFotosDe(p);
     await imprimir(construirFicha(p, fotos, equipos.equipoDe));
-  });
+  }
 
   $('#det-editar').addEventListener('click', async () => {
     const p = players.find((x) => x.id === detalleId);
