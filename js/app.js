@@ -284,10 +284,30 @@ async function iniciar() {
   let detalleId = null;
 
   function abrirVisor(src, alt) {
-    $('img', dlgImg)?.remove();
-    dlgImg.append(el('img', { src, alt }));
+    const img = el('img', { src, alt });
+    img.addEventListener('click', (ev) => acercar(!dlgImg.classList.contains('acercada'), ev));
+    $('.visor-marco', dlgImg).replaceChildren(img);
+    acercar(false);
     dlgImg.showModal();
   }
+
+  /** Acerca la foto del visor en el punto que se tocó (o en el centro); acercada se mueve con el dedo. */
+  function acercar(si, ev = null) {
+    const marco = $('.visor-marco', dlgImg);
+    const img = $('img', marco);
+    const caja = img.getBoundingClientRect();
+    const fx = ev && caja.width ? (ev.clientX - caja.left) / caja.width : 0.5;
+    const fy = ev && caja.height ? (ev.clientY - caja.top) / caja.height : 0.5;
+    dlgImg.classList.toggle('acercada', si);
+    $('#img-zoom').textContent = si ? 'Alejar' : 'Acercar';
+    if (si) marco.scrollTo(fx * img.offsetWidth - marco.clientWidth / 2, fy * img.offsetHeight - marco.clientHeight / 2);
+  }
+  $('#img-zoom').addEventListener('click', () => acercar(!dlgImg.classList.contains('acercada')));
+
+  /** Foto del formulario que se amplía al tocarla. */
+  const fotoAmpliable = (src, alt) =>
+    el('button', { type: 'button', class: 'foto-ver', 'aria-label': `Ampliar: ${alt}`, onclick: () => abrirVisor(src, alt) }, el('img', { src, alt }));
+
   dlgImg.addEventListener('click', (ev) => { if (ev.target === dlgImg) dlgImg.close(); });
 
   function bloqueDoc(clave, titulo, numero) {
@@ -577,10 +597,13 @@ async function iniciar() {
     const cont = $(`.foto[data-clave="${clave}"]`);
     const marco = $('.foto-marco', cont);
     const f = fotosDoc[clave];
-    $('img', marco)?.remove();
+    $('.foto-ver', marco)?.remove();
     marco.classList.toggle('con-foto', !!f);
     $('.foto-vacio', marco).hidden = !!f;
-    if (f) marco.prepend(el('img', { src: f.dataUrl, alt: `Foto ${clave.replace('_', ' ')}` }));
+    if (f) {
+      const [doc, lado] = clave.split('_');
+      marco.prepend(fotoAmpliable(f.dataUrl, `Foto del ${DOCS[doc]}, ${lado}`));
+    }
     $('[class*="peligro"]', cont).hidden = !f;
     mostrarReleer();
     anotarBorrador(true);
@@ -752,10 +775,10 @@ async function iniciar() {
 
   function pintarRetrato() {
     const marco = $('#retrato-marco');
-    $('img', marco)?.remove();
+    $('.foto-ver', marco)?.remove();
     marco.classList.toggle('con-foto', !!retrato);
     $('.retrato-vacio', marco).toggleAttribute('hidden', !!retrato); // es un SVG: la propiedad .hidden no le hace efecto
-    if (retrato) marco.prepend(el('img', { src: retrato.dataUrl, alt: 'Foto del jugador' }));
+    if (retrato) marco.prepend(fotoAmpliable(retrato.dataUrl, 'Foto del jugador'));
     $('#ret-quitar').hidden = !retrato;
     anotarBorrador(true);
   }

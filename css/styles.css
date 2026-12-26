@@ -376,7 +376,15 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 }
 .visor[open] { display: grid; gap: 10px; justify-items: stretch; }
 .visor::backdrop { background: rgba(0, 0, 0, .75); }
-.visor img { max-width: 100%; max-height: 78dvh; object-fit: contain; margin: 0 auto; display: block; border-radius: var(--radio); }
+.visor { width: 96vw; }
+.visor-cab { display: flex; justify-content: space-between; gap: 10px; }
+.visor-marco { overflow: auto; max-height: 78dvh; overscroll-behavior: contain; }
+.visor img { max-width: 100%; max-height: 78dvh; margin: 0 auto; display: block; border-radius: var(--radio); background: var(--foto); cursor: zoom-in; }
+.visor.acercada img { width: 280%; max-width: none; max-height: none; cursor: zoom-out; }
+
+/* Foto del formulario que se amplía al tocarla */
+.foto-ver { appearance: none; border: 0; padding: 0; margin: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; background: none; display: block; cursor: zoom-in; }
+.foto-ver:focus-visible { outline: 3px solid var(--verde); outline-offset: -3px; }
 
 /* Aviso emergente */
 .toast {

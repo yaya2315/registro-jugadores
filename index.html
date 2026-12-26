@@ -295,8 +295,12 @@
   </dialog>
 
   <!-- Foto ampliada -->
-  <dialog id="dlg-img" class="visor">
-    <button type="button" class="btn secundario" data-cerrar>Cerrar</button>
+  <dialog id="dlg-img" class="visor" aria-label="Foto ampliada">
+    <div class="visor-cab">
+      <button id="img-zoom" type="button" class="btn secundario">Acercar</button>
+      <button type="button" class="btn secundario" data-cerrar>Cerrar</button>
+    </div>
+    <div class="visor-marco"></div>
   </dialog>
 
   <!-- Imprimir planilla -->
