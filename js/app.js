@@ -568,7 +568,7 @@ async function iniciar() {
       'div',
       { class: 'foto', 'data-clave': clave },
       el('div', { class: 'foto-marco' }, el('span', { class: 'foto-vacio', text: lado === 'frente' ? 'Frente' : 'Reverso' })),
-      el('div', { class: 'foto-acciones' }, el('label', { class: 'btn secundario peq' }, 'Tomar foto', inCam), el('label', { class: 'btn texto peq' }, 'Galería', inGal), quitar),
+      el('div', { class: 'foto-acciones' }, el('label', { class: `btn ${lado === 'frente' ? 'primario' : 'secundario'} peq` }, 'Tomar foto', inCam), el('label', { class: 'btn texto peq' }, 'Galería', inGal), quitar),
     );
   }
 

@@ -159,6 +159,38 @@
         <!-- Aviso: este DUI o carnet ya está registrado -->
         <div id="aviso-repetido" class="repetido" role="status" hidden></div>
 
+        <!-- Lo primero: la foto del documento, que llena lo demás -->
+        <section class="bloque" aria-label="Documentos">
+          <h3>Foto del DUI o carnet</h3>
+          <p class="ayuda">Empieza por aquí: los datos y la foto del jugador se llenan solos. <strong>Revísalos</strong> antes de guardar.</p>
+          <fieldset class="segmentado">
+            <legend class="sr">Documento a registrar</legend>
+            <label id="seg-dui"><input type="radio" name="doc" value="dui" checked><span>DUI</span></label>
+            <label id="seg-carnet"><input type="radio" name="doc" value="carnet"><span>Carnet de fútbol</span></label>
+          </fieldset>
+
+          <div id="sec-dui" class="doc-sec">
+            <div class="fotos"></div>
+            <label class="campo">
+              <span>Número de DUI</span>
+              <input id="f-dui" name="dui" inputmode="numeric" placeholder="00000000-0" autocomplete="off">
+              <small id="dui-ayuda" class="campo-ayuda"></small>
+            </label>
+          </div>
+          <div id="sec-carnet" class="doc-sec" hidden>
+            <div class="fotos"></div>
+            <label class="campo">
+              <span>Número de carnet</span>
+              <input id="f-carnet" name="carnet" autocomplete="off">
+            </label>
+          </div>
+
+          <div id="ocr-estado" class="ocr" hidden role="status">
+            <div class="ocr-barra"><div id="ocr-progreso"></div></div>
+            <span id="ocr-texto"></span>
+          </div>
+        </section>
+
         <!-- Retrato del jugador -->
         <section class="retrato-bloque" aria-label="Foto del jugador">
           <div id="retrato-marco" class="retrato-marco">
@@ -187,38 +219,6 @@
             <button id="f-equipo-nuevo" type="button" class="btn secundario">Nuevo equipo</button>
           </div>
           <p class="ayuda">La foto se muestra con la camiseta de este equipo.</p>
-        </section>
-
-        <!-- Documentos -->
-        <section class="bloque" aria-label="Documentos">
-          <h3>Documentos</h3>
-          <fieldset class="segmentado">
-            <legend class="sr">Documento a registrar</legend>
-            <label id="seg-dui"><input type="radio" name="doc" value="dui" checked><span>DUI</span></label>
-            <label id="seg-carnet"><input type="radio" name="doc" value="carnet"><span>Carnet de fútbol</span></label>
-          </fieldset>
-
-          <div id="sec-dui" class="doc-sec">
-            <div class="fotos"></div>
-            <label class="campo">
-              <span>Número de DUI</span>
-              <input id="f-dui" name="dui" inputmode="numeric" placeholder="00000000-0" autocomplete="off">
-              <small id="dui-ayuda" class="campo-ayuda"></small>
-            </label>
-          </div>
-          <div id="sec-carnet" class="doc-sec" hidden>
-            <div class="fotos"></div>
-            <label class="campo">
-              <span>Número de carnet</span>
-              <input id="f-carnet" name="carnet" autocomplete="off">
-            </label>
-          </div>
-
-          <div id="ocr-estado" class="ocr" hidden role="status">
-            <div class="ocr-barra"><div id="ocr-progreso"></div></div>
-            <span id="ocr-texto"></span>
-          </div>
-          <p class="ayuda">Los datos se leen de la foto automáticamente. <strong>Revísalos siempre</strong> antes de guardar: puedes corregir cualquier campo.</p>
         </section>
 
         <!-- Datos -->
