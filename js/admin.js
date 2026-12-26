@@ -8,7 +8,7 @@ import { generarRespaldo, descargar } from './respaldo.js';
 
 const CORREO_VALIDO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-export function iniciarAdmin({ api, getUsuario, getJugadores, toast }) {
+export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, toast }) {
   const dlg = $('#dlg-admin');
   const form = $('#form-usuario');
   const btnRespaldo = $('#btn-respaldo');
@@ -122,7 +122,7 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, toast }) {
     try {
       const { blob, nombre, resumen } = await generarRespaldo(jugadores, api, usuarios, (hecho, total) => {
         estado.textContent = `Preparando el respaldo… ${hecho} de ${total} jugadores`;
-      });
+      }, getEquipos());
       descargar(blob, nombre);
       const mb = (blob.size / 1048576).toFixed(1);
       estado.textContent = `Listo: ${resumen.jugadores} jugadores y ${resumen.fotos} fotos (${mb} MB). Revisa tu carpeta de descargas.`;

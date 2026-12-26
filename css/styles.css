@@ -472,15 +472,16 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: 6px; fon
 .hi-tabla .hi-foto { width: 15mm; padding: 1mm; text-align: center; }
 .hi-vacio { text-align: center; color: #666; padding: 8mm !important; }
 .hi-suave { color: #666; font-size: 8pt; }
-.hi-foto img, .hi-sin-foto, .hi-retrato {
+.hi-foto-caja, .hi-retrato {
   object-fit: cover; object-position: center top; border-radius: 1mm;
   background: linear-gradient(165deg, #e4efe9, #b4d8c6);
 }
-.hi-foto img, .hi-foto .hi-sin-foto { display: block; width: 12mm; height: 16mm; margin: 0 auto; }
+.hi-foto-caja { display: block; width: 12mm; height: 16mm; margin: 0 auto; overflow: hidden; color: #7fae98; }
+.hi-foto-caja > *, .hi-retrato > * { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
 .hi-pie { margin-top: 4mm; font-size: 9pt; color: #444; }
 
 .hi-ficha-cab { display: flex; gap: 6mm; align-items: center; margin-bottom: 5mm; }
-.hi-retrato { width: 34mm; height: 45mm; border-radius: 2mm; flex: none; display: block; }
+.hi-retrato { width: 34mm; height: 45mm; border-radius: 2mm; flex: none; display: block; overflow: hidden; color: #7fae98; }
 .hi-ficha h2 { margin: 0; font-size: 22pt; line-height: 1.1; }
 .hi-nombres { margin: 1mm 0 0; font-size: 14pt; }
 .hi-datos { margin: 0; }
@@ -531,3 +532,34 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: 6px; fon
   width: 56px; height: 56px; border-radius: 12px; display: grid; place-items: center;
   font-size: 1.6rem; font-weight: 800; background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error);
 }
+
+/* ---------- Equipos y camisetas ---------- */
+.jugador-svg, .camiseta { display: block; width: 100%; height: auto; }
+.fila-foto .jugador-svg, .ficha-foto .jugador-svg, .retrato-marco .jugador-svg { width: 100%; height: 100%; color: var(--verde); }
+
+.hero-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.hero .hero-fila h1 { margin-bottom: 0; }
+.hero-btn { min-height: 40px; padding: 8px 14px; font-size: .9rem; background: rgba(0, 0, 0, .28); border-color: rgba(255, 255, 255, .35); color: #fff; }
+.hero-btn:hover { background: rgba(0, 0, 0, .42); }
+
+.campo-equipo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.campo-equipo .btn { min-height: 46px; border-radius: 10px; }
+
+.equipos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.equipo { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 14px; background: var(--fondo); }
+.equipo-info { display: grid; gap: 4px; min-width: 0; }
+.equipo-info strong { overflow-wrap: anywhere; }
+.equipo-info > span { color: var(--suave); font-size: .88rem; }
+.equipo-info .usuario-acciones { margin-top: 4px; }
+
+.eq-vista { width: 150px; margin: 0 auto; }
+.eq-colores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.eq-colores input { padding: 6px; height: 46px; cursor: pointer; }
+.eq-diseno { border: 0; margin: 0; padding: 0; }
+.eq-diseno legend { font-weight: 650; font-size: .9rem; padding: 0; margin-bottom: 6px; }
+.patrones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.patron { position: relative; cursor: pointer; }
+.patron input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.patron-caja { display: grid; gap: 6px; padding: 10px; text-align: center; font-size: .85rem; font-weight: 600; border: 1px solid var(--borde); border-radius: 12px; background: var(--fondo); }
+.patron input:checked + .patron-caja { border-color: var(--verde); background: var(--verde-claro); box-shadow: inset 0 0 0 1px var(--verde); }
+.patron input:focus-visible + .patron-caja { outline: 3px solid color-mix(in srgb, var(--verde) 55%, transparent); outline-offset: 2px; }

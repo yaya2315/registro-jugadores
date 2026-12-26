@@ -187,6 +187,31 @@ export async function crear({ sdk } = {}) {
       }
     },
 
+    /* ---------- Equipos: nombre, colores y diseño de camiseta ---------- */
+
+    escucharEquipos(cb, cbError) {
+      return F.onSnapshot(F.collection(db, 'equipos'), (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), cbError);
+    },
+
+    /** Guarda el equipo y, si cambió de nombre, lo actualiza en sus jugadores (jugadoresIds). */
+    async guardarEquipo({ id, nombre, color1, color2, patron, jugadoresIds = [] }) {
+      const ref = id ? F.doc(db, 'equipos', id) : F.doc(F.collection(db, 'equipos'));
+      const pendientes = [...jugadoresIds];
+      let primero = true;
+      do {
+        const lote = F.writeBatch(db); // Firestore admite 500 escrituras por lote
+        if (primero) lote.set(ref, { nombre, color1, color2, patron, actualizadoEn: F.serverTimestamp() });
+        primero = false;
+        for (const j of pendientes.splice(0, 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre });
+        await lote.commit();
+      } while (pendientes.length);
+      return ref.id;
+    },
+
+    async eliminarEquipo(id) {
+      await F.deleteDoc(F.doc(db, 'equipos', id));
+    },
+
     /* ---------- Usuarios autorizados (solo administradores; lo exigen las reglas) ---------- */
 
     escucharUsuarios(cb, cbError) {

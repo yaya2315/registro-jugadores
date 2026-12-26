@@ -80,7 +80,7 @@ async function enParalelo(lista, n, tarea) {
  * @param {(hecho: number, total: number) => void} [progreso]
  * @returns {Promise<{blob: Blob, nombre: string, resumen: {jugadores: number, fotos: number, sinFotos: number}}>}
  */
-export async function generarRespaldo(jugadores, api, usuarios = [], progreso = () => {}) {
+export async function generarRespaldo(jugadores, api, usuarios = [], progreso = () => {}, equipos = []) {
   const ahora = new Date();
   const dia = ahora.toISOString().slice(0, 10);
   const carpetas = new Set();
@@ -130,6 +130,7 @@ export async function generarRespaldo(jugadores, api, usuarios = [], progreso = 
       generado: ahora.toISOString(),
       totalJugadores: jugadores.length,
       jugadores: registros,
+      equipos: equipos.map(({ nombre, color1, color2, patron }) => ({ nombre, color1, color2, patron })),
       usuarios: usuarios.map((u) => ({ correo: u.email, nombre: u.nombre ?? '', administrador: !!u.admin })),
     },
     null,

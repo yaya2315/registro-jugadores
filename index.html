@@ -70,7 +70,10 @@
 
     <section class="hero" aria-labelledby="hero-titulo">
       <div class="hero-in">
-        <h1 id="hero-titulo">Plantel</h1>
+        <div class="hero-fila">
+          <h1 id="hero-titulo">Plantel</h1>
+          <button id="btn-equipos" type="button" class="btn hero-btn">Equipos y camisetas</button>
+        </div>
         <p class="hero-sub">Jugadores registrados con su DUI y carnet</p>
         <dl class="stats">
           <div><dt>Jugadores</dt><dd id="st-total">0</dd></div>
@@ -168,6 +171,19 @@
           </div>
         </section>
 
+        <!-- Equipo: decide la camiseta que lleva la foto -->
+        <section class="bloque" aria-label="Equipo">
+          <h3>Equipo</h3>
+          <div class="campo-equipo">
+            <label class="campo">
+              <span>¿En qué equipo juega? *</span>
+              <select id="f-equipo" name="equipo"></select>
+            </label>
+            <button id="f-equipo-nuevo" type="button" class="btn secundario">Nuevo equipo</button>
+          </div>
+          <p class="ayuda">La foto se muestra con la camiseta de este equipo.</p>
+        </section>
+
         <!-- Documentos -->
         <section class="bloque" aria-label="Documentos">
           <h3>Documentos</h3>
@@ -219,11 +235,6 @@
             <label class="campo">
               <span>Teléfono</span>
               <input id="f-telefono" name="telefono" type="tel" autocomplete="off">
-            </label>
-            <label class="campo">
-              <span>Equipo</span>
-              <input id="f-equipo" name="equipo" list="lista-equipos" autocomplete="off">
-              <datalist id="lista-equipos"></datalist>
             </label>
             <label class="campo">
               <span>Posición</span>
@@ -335,6 +346,47 @@
     <footer class="hoja-pie">
       <button type="button" class="btn secundario" data-cerrar>Cerrar</button>
     </footer>
+  </dialog>
+
+  <!-- Equipos y camisetas -->
+  <dialog id="dlg-equipos" class="hoja">
+    <header class="hoja-cab">
+      <h2>Equipos y camisetas</h2>
+      <button type="button" class="btn texto" data-cerrar>Cerrar</button>
+    </header>
+    <div class="hoja-cuerpo">
+      <p class="ayuda">Cada jugador aparece con la camiseta de su equipo. Si cambias los colores, cambian todas sus fotos.</p>
+      <p id="equipos-vacio" class="ayuda" hidden>Todavía no hay equipos. Crea el primero.</p>
+      <ul id="lista-de-equipos" class="equipos"></ul>
+    </div>
+    <footer class="hoja-pie">
+      <button id="btn-nuevo-equipo" type="button" class="btn primario">Nuevo equipo</button>
+    </footer>
+  </dialog>
+
+  <!-- Editor de equipo -->
+  <dialog id="dlg-equipo" class="cuadro">
+    <form id="form-equipo" novalidate>
+      <h2 id="eq-titulo">Nuevo equipo</h2>
+      <div id="eq-vista" class="eq-vista"></div>
+      <label class="campo">
+        <span>Nombre del equipo *</span>
+        <input id="eq-nombre" maxlength="60" autocomplete="off" required>
+      </label>
+      <div class="eq-colores">
+        <label class="campo"><span>Color principal</span><input id="eq-color1" type="color"></label>
+        <label class="campo"><span>Segundo color</span><input id="eq-color2" type="color"></label>
+      </div>
+      <fieldset class="eq-diseno">
+        <legend>Diseño</legend>
+        <div id="eq-patrones" class="patrones"></div>
+      </fieldset>
+      <p id="eq-error" class="aviso error" role="alert" hidden></p>
+      <div class="cuadro-pie">
+        <button type="button" class="btn secundario" data-cerrar>Cancelar</button>
+        <button type="submit" id="eq-guardar" class="btn primario">Guardar equipo</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- Hoja que se arma al imprimir (invisible en pantalla) -->

@@ -8,21 +8,12 @@ import { $, $$, el, DOCS, LADOS, CLAVES, fechaLegible, edad, nombreCompleto, cla
 import { construirCsv, descargar } from './respaldo.js';
 import { construirPlanilla, construirFicha, imprimir } from './impresion.js';
 import { iniciarAdmin } from './admin.js';
+import { iniciarEquipos } from './equipos.js';
+import { jugadorSvg, esRecorte } from './camiseta.js';
 
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
 /* ------------------------------------------------------------------ */
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-function icono(id) {
-  const s = document.createElementNS(SVG_NS, 'svg');
-  s.setAttribute('viewBox', '0 0 64 64');
-  s.setAttribute('aria-hidden', 'true');
-  const u = document.createElementNS(SVG_NS, 'use');
-  u.setAttribute('href', `#${id}`);
-  s.append(u);
-  return s;
-}
 
 const DEMO = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('demo');
 
@@ -63,11 +54,11 @@ function adaptar(p) {
   return q;
 }
 
-function avatar(p, clase) {
-  return p.foto
-    ? el('div', { class: clase }, el('img', { src: p.foto, alt: '', loading: 'lazy' }))
-    : el('div', { class: `${clase} sin-foto` }, icono('i-persona'));
-}
+/** El jugador con la camiseta de su equipo. Las fotos antiguas, que tienen fondo, se muestran tal cual. */
+const fotoConCamiseta = (p, equipo) =>
+  p.foto && !esRecorte(p.foto) ? el('img', { src: p.foto, alt: '', loading: 'lazy' }) : jugadorSvg(p, equipo);
+
+const SIN_EQUIPO = '__sin__'; // opción "Sin equipo" del formulario (distinta de "todavía no se eligió")
 
 /* ------------------------------------------------------------------ */
 /* Arranque                                                            */
@@ -92,6 +83,18 @@ async function iniciar() {
   let players = [];
   const filtro = { doc: 'todos', equipo: '', orden: 'recientes' };
 
+  const equipos = iniciarEquipos({
+    api,
+    getJugadores: () => players,
+    toast,
+    alCambiar: () => {
+      if (!usuario) return;
+      pintarLista();
+      if (dlgForm.open) { pintarOpcionesEquipo(); pintarRetrato(); }
+    },
+  });
+  const retratoDe = (p, clase) => el('div', { class: clase }, fotoConCamiseta(p, equipos.equipoDe(p.equipo)));
+
   /* ---------- Sesión ---------- */
 
   $('#btn-login').addEventListener('click', async () => {
@@ -115,6 +118,7 @@ async function iniciar() {
   api.alCambiarSesion((user, aviso) => {
     cancelarEscucha?.();
     cancelarEscucha = null;
+    equipos.dejarDeEscuchar();
     usuario = user;
     players = [];
     if (!user) {
@@ -125,10 +129,12 @@ async function iniciar() {
     $('#usuario-email').textContent = user.email;
     $('#btn-admin').hidden = !user.admin; // solo los administradores ven "Administrar"
     mostrarVista('app');
+    equipos.escuchar();
     cancelarEscucha = api.escuchar(
       (lista) => {
         players = lista.map(adaptar);
         pintarLista();
+        equipos.refrescar();
         if (dlgForm.open) evaluarRepetido(); // otro teléfono pudo registrar ese DUI/carnet mientras se llenaba el formulario
       },
       (e) => {
@@ -154,14 +160,8 @@ async function iniciar() {
     return [...con, ...lista.filter((p) => !p.fechaNacimiento).sort(comparar.nombre)];
   };
 
-  function equiposActuales() {
-    const mapa = new Map();
-    for (const p of players) {
-      const k = claveEquipo(p.equipo);
-      if (k && !mapa.has(k)) mapa.set(k, String(p.equipo).trim());
-    }
-    return [...mapa].sort((a, b) => a[1].localeCompare(b[1], 'es'));
-  }
+  /** [clave, nombre] de todos los equipos, ordenados por nombre. */
+  const equiposActuales = () => equipos.lista().map((e) => [e.clave, e.nombre]);
 
   function pintarStats(equipos) {
     $('#st-total').textContent = players.length;
@@ -178,7 +178,6 @@ async function iniciar() {
       ...equipos.map(([k, nombre]) => el('option', { value: k, text: nombre, selected: k === filtro.equipo })),
     );
     sel.value = filtro.equipo;
-    $('#lista-equipos').replaceChildren(...equipos.map(([, nombre]) => el('option', { value: nombre })));
   }
 
   /** Cuántos filtros distintos del valor por defecto hay puestos (se ve en el botón aunque el panel esté plegado). */
@@ -232,7 +231,7 @@ async function iniciar() {
       el(
         'button',
         { type: 'button', class: 'fila', onclick: () => abrirDetalle(p.id) },
-        avatar(p, 'fila-foto'),
+        retratoDe(p, 'fila-foto'),
         el(
           'div',
           { class: 'fila-info' },
@@ -344,7 +343,7 @@ async function iniciar() {
       el(
         'div',
         { class: 'ficha-cab' },
-        avatar(p, 'ficha-foto'),
+        retratoDe(p, 'ficha-foto'),
         el(
           'div',
           { class: 'ficha-id' },
@@ -377,7 +376,7 @@ async function iniciar() {
     const p = players.find((x) => x.id === detalleId);
     if (!p) return;
     const { fotos } = await cargarFotosDe(p);
-    await imprimir(construirFicha(p, fotos));
+    await imprimir(construirFicha(p, fotos, equipos.equipoDe));
   });
 
   $('#det-editar').addEventListener('click', async () => {
@@ -429,6 +428,7 @@ async function iniciar() {
       delete origen[nombre];
       actualizarMarcas();
       if (nombre === 'dui' || nombre === 'carnet') evaluarRepetido();
+      if (nombre === 'equipo' || nombre === 'camiseta') pintarRetrato(); // cambia la camiseta de la foto
     });
   }
 
@@ -517,7 +517,7 @@ async function iniciar() {
       const docs = [p.dui ? 'DUI' : '', p.carnet ? 'carnet' : ''].filter(Boolean).join(' y ');
       aviso.className = 'repetido';
       aviso.replaceChildren(
-        avatar(p, 'fila-foto'),
+        retratoDe(p, 'fila-foto'),
         el(
           'div',
           { class: 'repetido-texto' },
@@ -530,6 +530,7 @@ async function iniciar() {
     }
     aviso.hidden = !conflicto && !existente;
     aplicarTextosForm();
+    pintarRetrato(); // si ya existe, se muestra con la camiseta que tiene guardada
 
     // Si el aviso aparece o cambia, se lleva a la vista (el formulario puede estar desplazado hacia abajo).
     const marca = conflicto || existente?.id || '';
@@ -670,6 +671,7 @@ async function iniciar() {
       if (!valor || tocados.has(campo)) return;
       const actual = campos[campo].value;
       if (compartido && actual && origen[campo] !== doc) return; // lo llenó otro documento: se respeta
+      if (campo === 'equipo') valor = opcionEquipo(valor);
       if (actual !== valor) { campos[campo].value = valor; cambio = true; }
       origen[campo] = doc;
     };
@@ -688,12 +690,46 @@ async function iniciar() {
 
   function pintarRetrato() {
     const marco = $('#retrato-marco');
-    $('img', marco)?.remove();
-    marco.classList.toggle('con-foto', !!retrato);
-    $('.retrato-vacio', marco).hidden = !!retrato;
-    if (retrato) marco.prepend(el('img', { src: retrato.dataUrl, alt: 'Foto del jugador' }));
+    $('.jugador-svg, img', marco)?.remove();
+    const elegido = campos.equipo.value || existente?.equipo || '';
+    const equipo = elegido === SIN_EQUIPO ? null : equipos.equipoDe(elegido);
+    const hayAlgo = !!retrato || !!equipo; // con equipo y sin foto se ve la silueta con su camiseta
+    marco.classList.toggle('con-foto', hayAlgo);
+    $('.retrato-vacio', marco).toggleAttribute('hidden', hayAlgo); // es un SVG: la propiedad .hidden no le hace efecto
+    if (hayAlgo) marco.prepend(fotoConCamiseta({ foto: retrato?.dataUrl, camiseta: campos.camiseta.value || existente?.camiseta }, equipo));
     $('#ret-quitar').hidden = !retrato;
   }
+
+  /* --- Equipo del jugador --- */
+
+  function pintarOpcionesEquipo() {
+    const valor = campos.equipo.value;
+    campos.equipo.replaceChildren(
+      el('option', { value: '', text: 'Elige el equipo…' }),
+      ...equiposActuales().map(([, nombre]) => el('option', { value: nombre, text: nombre })),
+      el('option', { value: SIN_EQUIPO, text: 'Sin equipo' }),
+    );
+    campos.equipo.value = valor && valor !== SIN_EQUIPO ? opcionEquipo(valor) : valor;
+  }
+
+  /** Valor de la lista que corresponde a ese nombre (sin importar tildes ni mayúsculas); si no está, lo agrega. */
+  function opcionEquipo(nombre) {
+    const clave = claveEquipo(nombre);
+    const opcion = [...campos.equipo.options].find((o) => o.value && o.value !== SIN_EQUIPO && claveEquipo(o.value) === clave);
+    if (opcion) return opcion.value;
+    campos.equipo.append(el('option', { value: nombre, text: `${nombre} (nuevo)` }));
+    return nombre;
+  }
+
+  $('#f-equipo-nuevo').addEventListener('click', () =>
+    equipos.abrirEditor({
+      alGuardar: (nombre) => {
+        campos.equipo.value = opcionEquipo(nombre);
+        tocados.add('equipo');
+        pintarRetrato();
+      },
+    }),
+  );
 
   async function alElegirRetrato(archivo) {
     if (!archivo.type.startsWith('image/')) return toast('Elige un archivo de imagen.', true);
@@ -765,12 +801,17 @@ async function iniciar() {
     $('#form-titulo').textContent = registro ? 'Editar jugador' : 'Nuevo jugador';
     $('#btn-guardar').textContent = registro ? 'Guardar cambios' : 'Guardar';
 
+    pintarOpcionesEquipo();
     if (registro) {
       for (const [k, campo] of Object.entries(campos)) {
-        campo.value = registro[k] ?? '';
+        campo.value = (k === 'equipo' && registro.equipo ? opcionEquipo(registro.equipo) : registro[k]) ?? '';
         if (campo.value) tocados.add(k);
       }
+      if (!registro.equipo) campos.equipo.value = SIN_EQUIPO;
       if (registro.foto) retrato = { dataUrl: registro.foto, cambiada: false, manual: true };
+    } else if (filtro.equipo) {
+      // Si se está viendo un solo equipo, lo normal es que el nuevo jugador sea de ese.
+      campos.equipo.value = equiposActuales().find(([k]) => k === filtro.equipo)?.[1] ?? '';
     }
     form.elements.doc.value = registro && !registro.dui && registro.carnet ? 'carnet' : 'dui';
     mostrarSeccion();
@@ -813,7 +854,7 @@ async function iniciar() {
       nombres: campos.nombres.value.trim(),
       apellidos: campos.apellidos.value.trim(),
       fechaNacimiento: campos.fechaNacimiento.value,
-      equipo: campos.equipo.value.trim(),
+      equipo: campos.equipo.value === SIN_EQUIPO ? '' : campos.equipo.value.trim(),
       posicion: campos.posicion.value,
       camiseta: campos.camiseta.value.replace(/\D/g, ''),
       telefono: campos.telefono.value.trim(),
@@ -832,6 +873,7 @@ async function iniciar() {
     }
 
     if (!datos.nombres) return errorForm('Escribe los nombres del jugador.');
+    if (!existente && !campos.equipo.value) return errorForm('Elige el equipo del jugador (o «Sin equipo»).');
     if (!datos.dui && !datos.carnet) return errorForm('Escribe el número del DUI o del carnet.');
     if (!existente && !Object.keys(fotosDoc).length) return errorForm('Agrega al menos una foto del DUI o del carnet.');
 
@@ -918,13 +960,14 @@ async function iniciar() {
         fotos: $('#pl-fotos').checked,
         firma: $('#pl-firma').checked,
         telefono: $('#pl-telefono').checked,
+        equipoDe: equipos.equipoDe,
       }),
     );
   });
 
   /* ---------- Administrar (solo administradores) ---------- */
 
-  iniciarAdmin({ api, getUsuario: () => usuario, getJugadores: () => players, toast });
+  iniciarAdmin({ api, getUsuario: () => usuario, getJugadores: () => players, getEquipos: () => equipos.lista(), toast });
 
   /* ---------- Cerrar diálogos ---------- */
   $$('[data-cerrar]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));

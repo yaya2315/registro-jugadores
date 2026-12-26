@@ -61,6 +61,20 @@ service cloud.firestore {
       allow delete: if esAutorizado();
     }
 
+    // Equipos: nombre, dos colores (#rrggbb) y diseño de la camiseta.
+    match /equipos/{equipoId} {
+      allow read, delete: if esAutorizado();
+      allow create, update: if esAutorizado()
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.nombre.size() <= 60
+        && request.resource.data.color1 is string
+        && request.resource.data.color1.matches('^#[0-9a-fA-F]{6}$')
+        && request.resource.data.color2 is string
+        && request.resource.data.color2.matches('^#[0-9a-fA-F]{6}$')
+        && request.resource.data.patron in ['liso', 'rayas', 'franjas', 'mitades', 'banda', 'mangas'];
+    }
+
     match /players/{playerId} {
       allow read, write: if esAutorizado();
 

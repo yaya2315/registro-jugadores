@@ -3,18 +3,20 @@
 
 import { claveDocumento } from './parser.js';
 
-const retratoSvg = (fondo, piel, camisa) =>
+// Cabeza dibujada, sin fondo y con las mismas proporciones que las fotos recortadas de verdad.
+const retratoSvg = (cabello, piel) =>
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><rect width="300" height="400" fill="${fondo}"/>` +
-    `<circle cx="150" cy="150" r="62" fill="${piel}"/><path d="M40 400c0-85 50-125 110-125s110 40 110 125Z" fill="${camisa}"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400">` +
+    `<ellipse cx="150" cy="165" rx="108" ry="122" fill="${cabello}"/><ellipse cx="150" cy="212" rx="94" ry="116" fill="${piel}"/>` +
+    `<circle cx="114" cy="200" r="9" fill="#222"/><circle cx="186" cy="200" r="9" fill="#222"/><path d="M116 268q34 26 68 0" fill="none" stroke="#7a3b2e" stroke-width="8" stroke-linecap="round"/></svg>`,
   );
 
 const hace = (dias) => new Date(Date.now() - dias * 86400000);
 
 const SEMILLA = [
-  { nombres: 'Juan Carlos', apellidos: 'Pérez Martínez', fechaNacimiento: '2001-06-14', equipo: 'Águilas FC', posicion: 'Delantero', camiseta: '9', dui: '12345678-4', carnet: 'FB-00123', telefono: '7777-1234', notas: '', foto: retratoSvg('#9ec5e8', '#e0ac82', '#c0392b'), creadoEn: hace(1) },
-  { nombres: 'Luis Alberto', apellidos: 'Ramos', fechaNacimiento: '1998-11-03', equipo: 'Halcones', posicion: 'Portero', camiseta: '1', dui: '05482135-1', carnet: '', telefono: '', notas: 'Falta entregar el carnet.', foto: retratoSvg('#b7d9a8', '#c68a62', '#2c3e50'), creadoEn: hace(2) },
+  { nombres: 'Juan Carlos', apellidos: 'Pérez Martínez', fechaNacimiento: '2001-06-14', equipo: 'Águilas FC', posicion: 'Delantero', camiseta: '9', dui: '12345678-4', carnet: 'FB-00123', telefono: '7777-1234', notas: '', foto: retratoSvg('#3b2417', '#e0ac82'), creadoEn: hace(1) },
+  { nombres: 'Luis Alberto', apellidos: 'Ramos', fechaNacimiento: '1998-11-03', equipo: 'Halcones', posicion: 'Portero', camiseta: '1', dui: '05482135-1', carnet: '', telefono: '', notas: 'Falta entregar el carnet.', foto: retratoSvg('#1c1512', '#c68a62'), creadoEn: hace(2) },
   { nombres: 'María José', apellidos: 'López García', fechaNacimiento: '2004-02-21', equipo: 'Águilas FC', posicion: 'Mediocampista', camiseta: '8', dui: '', carnet: 'FB-00456', telefono: '7000-9876', notas: '', foto: '', creadoEn: hace(5) },
 ];
 
@@ -30,6 +32,10 @@ export async function crear() {
     { email: 'demo@local', nombre: 'Tú (demostración)', admin: true, agregadoPor: '', agregadoEn: new Date() },
     { email: 'entrenador@gmail.com', nombre: 'Carlos Entrenador', admin: false, agregadoPor: 'demo@local', agregadoEn: new Date() },
   ];
+  let equipos = [{ id: 'eq1', nombre: 'Águilas FC', color1: '#1565c0', color2: '#ffffff', patron: 'rayas' }];
+  const oyentesEquipos = new Set();
+  const emitirEquipos = () => oyentesEquipos.forEach((cb) => cb(equipos.map((e) => ({ ...e }))));
+
   const oyentesUsuarios = new Set();
   const emitirUsuarios = () => oyentesUsuarios.forEach((cb) => cb(usuarios.map((u) => ({ ...u }))));
 
@@ -39,6 +45,24 @@ export async function crear() {
       const admin = new URLSearchParams(location.search).get('rol') !== 'normal';
       setTimeout(() => cb({ email: 'demo@local', admin }, ''), 50);
       return () => {};
+    },
+
+    escucharEquipos(cb) {
+      oyentesEquipos.add(cb);
+      setTimeout(emitirEquipos, 30);
+      return () => oyentesEquipos.delete(cb);
+    },
+    async guardarEquipo({ id, nombre, color1, color2, patron, jugadoresIds = [] }) {
+      const e = { id: id || `eq${Date.now()}`, nombre, color1, color2, patron };
+      equipos = [...equipos.filter((x) => x.id !== e.id), e];
+      jugadores = jugadores.map((p) => (jugadoresIds.includes(p.id) ? { ...p, equipo: nombre } : p));
+      emitirEquipos();
+      emitir();
+      return e.id;
+    },
+    async eliminarEquipo(id) {
+      equipos = equipos.filter((e) => e.id !== id);
+      emitirEquipos();
     },
 
     escucharUsuarios(cb) {

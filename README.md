@@ -75,9 +75,20 @@ players/{id}                     -> nombres, apellidos, fechaNacimiento, equipo,
                                     creadoEn, creadoPor
 players/{id}/fotos/{clave}       -> { data: "data:image/jpeg;base64,..." }
                                     clave: dui_frente | dui_reverso | carnet_frente | carnet_reverso
+equipos/{id}                     -> { nombre, color1, color2, patron }: camiseta de cada equipo
 documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" única de cada DUI (9 dígitos)
                                     y carnet registrado; la usa la app para no repetir jugadores
 ```
+
+## Equipos y camisetas
+
+- Al registrar a un jugador hay que **elegir su equipo** (o «Sin equipo»). Desde ahí mismo se puede crear uno nuevo.
+- En **Equipos y camisetas** (cabecera del plantel) se define el nombre, dos colores y el diseño: lisa, rayas, franjas, mitades, banda o mangas.
+- La foto del jugador se muestra con la **camiseta de su equipo** y su número, en el plantel, la ficha y lo que se imprime. La camiseta se dibuja al mostrarla: la foto guardada no cambia, y si el equipo cambia de colores se actualizan todos sus jugadores.
+- Cambiar el nombre de un equipo lo cambia en todos sus jugadores. Solo se puede eliminar un equipo sin jugadores.
+- Un equipo sin colores elegidos usa unos automáticos según su nombre.
+- Las fotos antiguas en JPEG (con fondo) se ven sin camiseta; en **Editar > Sacar del documento** se recortan de nuevo.
+- **Hay que publicar `firestore.rules` otra vez** (incluye `equipos/`). Mientras tanto se usan los colores automáticos.
 
 ## Un jugador nunca se repite
 
@@ -92,6 +103,7 @@ documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" únic
 ```
 node test/parser.test.mjs    # lectura de datos, dígito verificador, claves de documento
 node test/zip.test.mjs       # respaldo ZIP (se extrae con tar para validar)
+node test/equipos.test.mjs   # colores de camiseta y cambio de nombre de equipos
 node test/backend.test.mjs   # guardado sin repetidos, contra un Firestore simulado
 ```
 
