@@ -91,6 +91,12 @@ function zonasDeBusqueda(W, H) {
   return zonas;
 }
 
+/** Inclinación de la cara, en radianes, según la línea de los ojos (los dos primeros puntos del modelo). */
+function inclinacion(puntos, { width, height }) {
+  if (!puntos || puntos.length < 2) return 0;
+  return Math.atan2((puntos[1].y - puntos[0].y) * height, (puntos[1].x - puntos[0].x) * width);
+}
+
 function detectarRostros(det, canvas) {
   const W = canvas.width, H = canvas.height;
   const encontrados = [];
@@ -105,6 +111,7 @@ function detectarRostros(det, canvas) {
       encontrados.push({
         x: b.originX + z.x, y: b.originY + z.y, w: b.width, h: b.height,
         puntaje: d.categories?.[0]?.score ?? 0.5,
+        angulo: inclinacion(d.keypoints, tmp),
       });
     }
   }
@@ -206,10 +213,10 @@ function aData(canvas) {
 }
 
 /**
- * @param {HTMLCanvasElement} canvas  foto a color de un documento (o de una persona)
- * @returns {Promise<string|null>} retrato 3:4 sin fondo (data URL con transparencia), o null si no hay rostro
+ * La cara principal de una foto, con su posición en fracciones de la imagen (0 a 1), o null.
+ * @returns {Promise<{x: number, y: number, w: number, h: number, puntaje: number, angulo: number}|null>}
  */
-export async function extraerRostro(canvas) {
+export async function buscarRostro(canvas) {
   const det = await obtenerDetector();
   const W = canvas.width, H = canvas.height;
   const validos = detectarRostros(det, canvas).filter((r) => r.w >= W * 0.03 && r.puntaje >= 0.6);
@@ -218,9 +225,22 @@ export async function extraerRostro(canvas) {
   // no debe ganarle a una cara segura). Entre los casi igual de seguros, el más grande es el principal:
   // en un DUI también hay una imagen fantasma pequeña.
   const mejor = Math.max(...validos.map((r) => r.puntaje));
-  const rostro = validos
-    .filter((r) => r.puntaje >= mejor - 0.1)
+  const r = validos
+    .filter((v) => v.puntaje >= mejor - 0.1)
     .sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  return { ...r, x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H };
+}
+
+/**
+ * @param {HTMLCanvasElement} canvas  foto a color de un documento (o de una persona)
+ * @param {object} [conocido]  la cara, si ya se buscó con buscarRostro en esta misma foto
+ * @returns {Promise<string|null>} retrato 3:4 sin fondo (data URL con transparencia), o null si no hay rostro
+ */
+export async function extraerRostro(canvas, conocido = null) {
+  const W = canvas.width, H = canvas.height;
+  const f = conocido ?? (await buscarRostro(canvas));
+  if (!f) return null;
+  const rostro = { x: f.x * W, y: f.y * H, w: f.w * W, h: f.h * H };
   const caja = cajaRetrato(rostro, W, H);
 
   // Retrato base con un retoque mínimo (solo un poco de contraste).

@@ -171,7 +171,7 @@
         <!-- Lo primero: la foto del documento, que llena lo demás -->
         <section class="bloque" aria-label="Documentos">
           <h3>Foto del DUI o carnet</h3>
-          <p class="ayuda">Empieza por aquí: los datos y la foto del jugador se llenan solos. <strong>Revísalos</strong> antes de guardar.</p>
+          <p class="ayuda">Empieza por aquí: los datos y la foto del jugador se llenan solos. Acerca el documento hasta que llene la foto y evita los reflejos. <strong>Revisa</strong> los datos antes de guardar.</p>
           <fieldset class="segmentado">
             <legend class="sr">Documento a registrar</legend>
             <label id="seg-dui"><input type="radio" name="doc" value="dui" checked><span>DUI</span></label>
@@ -193,6 +193,7 @@
               <input id="f-carnet" name="carnet" autocomplete="off">
             </label>
           </div>
+          <button id="btn-releer" type="button" class="btn secundario" hidden>Leer la foto otra vez</button>
 
           <div id="ocr-estado" class="ocr" hidden role="status">
             <div class="ocr-barra"><div id="ocr-progreso"></div></div>

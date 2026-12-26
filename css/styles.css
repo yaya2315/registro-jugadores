@@ -608,3 +608,7 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .hist-cambios { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: .92rem; overflow-wrap: anywhere; }
 .hist-cambios > li > span:first-child, .hist-cambios s { color: var(--suave); }
 .hist-nuevo { font-weight: 600; }
+
+/* Dato que solo se leyó una vez en la foto */
+.campo.dudoso input { border-color: var(--aviso); }
+.campo-duda { font-weight: 500; color: var(--aviso); }

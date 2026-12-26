@@ -1,19 +1,11 @@
 // OCR en el navegador con Tesseract.js (se descarga solo la primera vez que se usa).
 // Las fotos no salen del dispositivo para ser leídas: el reconocimiento es local.
-//
-// Cada documento se lee DOS veces:
-//   1) texto completo (nombres, apellidos, fechas...)
-//   2) solo dígitos, en modo "texto disperso": encuentra el número aunque esté sobre
-//      un fondo con diseño, que es donde la lectura normal suele fallar.
+// Qué zonas leer y cómo prepararlas se decide en lectura.js.
 
 const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 
-const MODO_AUTO = '3';
-const MODO_DISPERSO = '11';
-
 let cargaLib = null;
 let worker = null;
-let alProgreso = () => {};
 
 function cargarLibreria() {
   if (window.Tesseract) return Promise.resolve();
@@ -33,38 +25,24 @@ function cargarLibreria() {
 async function obtenerWorker() {
   if (worker) return worker;
   await cargarLibreria();
-  worker = await window.Tesseract.createWorker('spa', 1, {
-    logger: (m) => alProgreso(m.status === 'recognizing text' ? m.progress : null),
-  });
+  worker = await window.Tesseract.createWorker('spa', 1);
   return worker;
 }
 
-const modoTexto = (w) => w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: MODO_AUTO });
-const modoDigitos = (w) => w.setParameters({ tessedit_char_whitelist: '0123456789-', tessedit_pageseg_mode: MODO_DISPERSO });
-
 /**
+ * Lee una imagen ya preparada.
  * @param {HTMLCanvasElement} canvas
- * @param {(fase: 'texto'|'numeros', progreso: number|null) => void} cb
- * @returns {Promise<{texto: string, numeros: string}>}
+ * @param {{modo?: string, letras?: string}} opciones  modo: segmentación de Tesseract (3 automático,
+ *   4 columna, 6 bloque, 11 texto suelto) · letras: únicos caracteres permitidos
+ * @returns {Promise<{texto: string, lineas: object[]}>}
  */
-export async function reconocerDocumento(canvas, cb = () => {}) {
+export async function reconocer(canvas, { modo = '3', letras = '' } = {}) {
   const w = await obtenerWorker();
-
-  cb('texto', null);
-  alProgreso = (p) => cb('texto', p);
-  await modoTexto(w);
-  const texto = (await w.recognize(canvas)).data.text || '';
-
-  let numeros = '';
-  try {
-    cb('numeros', null);
-    alProgreso = (p) => cb('numeros', p);
-    await modoDigitos(w);
-    numeros = (await w.recognize(canvas)).data.text || '';
-  } catch (e) {
-    console.warn('Lectura de dígitos:', e); // si falla, igual se devuelve el texto
-  } finally {
-    await modoTexto(w);
-  }
-  return { texto, numeros };
+  await w.setParameters({ tessedit_char_whitelist: letras, tessedit_pageseg_mode: modo, user_defined_dpi: '300' });
+  const { data } = await w.recognize(canvas);
+  const lineas = (data.lines ?? []).map((l) => ({
+    texto: l.text.trim(), ...l.bbox,
+    palabras: l.words.map((p) => ({ t: p.text, conf: Math.round(p.confidence), ...p.bbox })),
+  }));
+  return { texto: data.text || '', lineas };
 }

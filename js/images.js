@@ -17,7 +17,7 @@ async function cargarBitmap(archivo) {
   }
 }
 
-function dibujar(fuente, maxLado, filtro) {
+function dibujar(fuente, maxLado) {
   const w = fuente.width || fuente.naturalWidth;
   const h = fuente.height || fuente.naturalHeight;
   const escala = Math.min(1, maxLado / Math.max(w, h));
@@ -25,7 +25,7 @@ function dibujar(fuente, maxLado, filtro) {
   canvas.width = Math.round(w * escala);
   canvas.height = Math.round(h * escala);
   const ctx = canvas.getContext('2d');
-  if (filtro) ctx.filter = filtro;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(fuente, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
@@ -34,18 +34,20 @@ const aJpeg = (canvas, calidad) => canvas.toDataURL('image/jpeg', calidad);
 
 /**
  * Foto de un documento lista para usar.
- * @returns {{dataUrl: string, ocrCanvas: HTMLCanvasElement, colorCanvas: HTMLCanvasElement}}
- *   dataUrl: versión comprimida para guardar · ocrCanvas: en grises y contraste, para el OCR ·
+ * @returns {{dataUrl: string, grande: HTMLCanvasElement, colorCanvas: HTMLCanvasElement}}
+ *   dataUrl: versión comprimida para guardar · grande: con todo el detalle, para leer el texto ·
  *   colorCanvas: a color y en buena resolución, para buscar el rostro.
  */
 export async function procesarFoto(archivo) {
   const bmp = await cargarBitmap(archivo);
-  const colorCanvas = dibujar(bmp, 1800);
-  const ocrCanvas = dibujar(colorCanvas, 1800, 'grayscale(1) contrast(1.35)');
-  const guardada = dibujar(colorCanvas, 1100);
+  const grande = dibujar(bmp, 3200);
   if (bmp.close) bmp.close();
-  return { dataUrl: aJpeg(guardada, 0.72), ocrCanvas, colorCanvas };
+  const colorCanvas = dibujar(grande, 1800);
+  return { dataUrl: comprimir(colorCanvas), grande, colorCanvas };
 }
+
+/** Versión comprimida de un documento, la que se guarda. */
+export const comprimir = (canvas) => aJpeg(dibujar(canvas, 1400), 0.74);
 
 /** Canvas a color (máx. 1200 px) de una foto cualquiera, p. ej. un retrato tomado con la cámara. */
 export async function cargarCanvas(archivo, maxLado = 1200) {

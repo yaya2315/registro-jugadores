@@ -1,9 +1,9 @@
 import './instalar.js';
 import { CONFIGURADO } from './firebase-config.js';
-import { procesarFoto, cargarCanvas, recorteCentrado } from './images.js';
-import { reconocerDocumento } from './ocr.js';
+import { procesarFoto, cargarCanvas, comprimir, recorteCentrado } from './images.js';
+import { girar, leerDocumento } from './lectura.js';
 import { extraerRostro } from './rostro.js';
-import { parsearDocumento, validarDUI, formatearDUI, normalizar, claveDocumento } from './parser.js';
+import { parsearLecturas, validarDUI, formatearDUI, normalizar, claveDocumento } from './parser.js';
 import { $, $$, el, DOCS, LADOS, CLAVES, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, leerFotosDe, silueta } from './util.js';
 import { construirCsv, descargar } from './respaldo.js';
 import { construirPlanilla, construirFicha, imprimir } from './impresion.js';
@@ -424,6 +424,7 @@ async function iniciar() {
   for (const [nombre, campo] of Object.entries(campos)) {
     campo.addEventListener('input', () => {
       tocados.add(nombre);
+      marcarDudoso(nombre, false);
       delete origen[nombre];
       actualizarMarcas();
       if (nombre === 'dui' || nombre === 'carnet') evaluarRepetido();
@@ -447,6 +448,7 @@ async function iniciar() {
   const docActual = () => form.elements.doc.value;
 
   function mostrarSeccion() {
+    mostrarReleer();
     for (const d of Object.keys(DOCS)) $(`#sec-${d}`).hidden = d !== docActual();
   }
   $$('input[name="doc"]').forEach((r) => r.addEventListener('change', mostrarSeccion));
@@ -580,7 +582,12 @@ async function iniciar() {
     $('.foto-vacio', marco).hidden = !!f;
     if (f) marco.prepend(el('img', { src: f.dataUrl, alt: `Foto ${clave.replace('_', ' ')}` }));
     $('[class*="peligro"]', cont).hidden = !f;
+    mostrarReleer();
     anotarBorrador(true);
+  }
+
+  function mostrarReleer() {
+    $('#btn-releer').hidden = !LADOS.some((l) => fotosDoc[`${docActual()}_${l}`]);
   }
 
   /* --- Estado de lectura --- */
@@ -602,7 +609,8 @@ async function iniciar() {
       console.error(e);
       return toast('No se pudo leer esa imagen.', true);
     }
-    fotosDoc[clave] = { dataUrl: proc.dataUrl, cambiada: true };
+    // `original` se conserva hasta terminar de leerla, por si se recarga la página a la mitad
+    fotosDoc[clave] = { dataUrl: proc.dataUrl, cambiada: true, original: archivo };
     quitadas.delete(clave);
     delete textos[clave];
     pintarSlot(clave);
@@ -620,16 +628,26 @@ async function iniciar() {
     let leyoDatos = false;
     let leyoRostro = false;
     let ocrOk = false;
+    let derecha = proc.colorCanvas;
+    let rostro = null;
 
     try {
       estadoOcr(true, 'Preparando el lector de texto… la primera vez tarda un poco.');
-      const r = await reconocerDocumento(proc.ocrCanvas, (fase, p) => {
+      const mia = fotosDoc[clave];
+      const r = await leerDocumento(proc, doc, lado, (fase, p) => {
         const txt = fase === 'texto' ? `Leyendo ${nombre}` : `Buscando el número en ${nombre}`;
         estadoOcr(true, p == null ? `${txt}…` : `${txt}… ${Math.round(p * 100)}%`, p);
       });
       ocrOk = true;
-      if (fotosDoc[clave]) {
-        textos[clave] = r;
+      if (mia && fotosDoc[clave] === mia) {
+        rostro = r.rostro;
+        if (r.giro) {
+          // La foto venía de lado o al revés: se guarda derecha
+          derecha = girar(proc.colorCanvas, r.giro);
+          mia.dataUrl = comprimir(derecha);
+          pintarSlot(clave);
+        }
+        textos[clave] = r.lectura;
         leyoDatos = aplicarOcr(doc);
       }
     } catch (e) {
@@ -640,7 +658,7 @@ async function iniciar() {
     if (fotosDoc[clave] && debeBuscarRostro(clave)) {
       try {
         estadoOcr(true, 'Buscando la foto del jugador…');
-        const url = await extraerRostro(proc.colorCanvas);
+        const url = await extraerRostro(derecha, rostro);
         if (url && fotosDoc[clave] && debeBuscarRostro(clave)) {
           retrato = { dataUrl: url, cambiada: true, manual: false, origen: clave };
           pintarRetrato();
@@ -651,36 +669,73 @@ async function iniciar() {
       }
     }
     estadoOcr(false);
-    if (fotosDoc[clave]) fotosDoc[clave].leida = true;
+    if (fotosDoc[clave]) {
+      fotosDoc[clave].leida = true;
+      delete fotosDoc[clave].original;
+    }
     anotarBorrador(true);
     // Quitaron la foto o ya cerraron el formulario (p. ej. guardaron antes de que terminara la lectura): no se avisa nada.
     if (!fotosDoc[clave] || !dlgForm.open) return;
 
     const partes = [leyoDatos ? 'datos' : '', leyoRostro ? 'foto del jugador' : ''].filter(Boolean);
     let msg = partes.length ? `Leído: ${partes.join(' y ')}. Revísalo antes de guardar.` : 'No se pudo leer nada claro; escribe los datos a mano.';
-    if (ocrOk && !campos[doc].value.trim()) msg += ` Falta el número de ${DOCS[doc]}: escríbelo a mano.`;
+    const faltan = [[doc, `el número de ${DOCS[doc]}`], ['nombres', 'los nombres'], ['apellidos', 'los apellidos'], ['fechaNacimiento', 'la fecha de nacimiento']]
+      .filter(([k]) => !campos[k].value.trim()).map(([, t]) => t);
+    if (ocrOk && leyoDatos && faltan.length) msg = `No se alcanzó a leer ${faltan.join(', ')}. Toma otra foto más cerca y sin reflejos, o escríbelo a mano.`;
     if (conflicto) msg = conflicto;
     else if (existente) msg = `Este jugador ya está registrado (${nombreCompleto(existente)}). Si guardas, se actualiza su ficha; no se crea otro.`;
     toast(msg, Boolean(conflicto) || (!partes.length && !existente));
   }
 
+  /** Aviso junto a un dato que solo se leyó una vez: se quita al corregirlo. */
+  function marcarDudoso(campo, duda) {
+    const caja = campos[campo].closest('.campo');
+    if (!caja) return;
+    caja.classList.toggle('dudoso', duda);
+    $('.campo-duda', caja)?.remove();
+    if (duda) caja.append(el('span', { class: 'campo-duda', text: 'No se leyó claro: compáralo con la foto.' }));
+  }
+
+  /** "Leer otra vez": repite la lectura de las fotos que ya están y reemplaza los datos que salen del documento. */
+  const reemplazar = new Set(); // datos que la próxima lectura puede cambiar aunque ya tengan algo
+  $('#btn-releer').addEventListener('click', () => {
+    const doc = docActual();
+    const claves = LADOS.map((l) => `${doc}_${l}`).filter((c) => fotosDoc[c]);
+    if (!claves.length) return toast(`Primero agrega la foto del ${DOCS[doc]}.`, true);
+    for (const k of [doc, 'nombres', 'apellidos', 'fechaNacimiento']) { tocados.delete(k); reemplazar.add(k); }
+    for (const clave of claves) {
+      const f = fotosDoc[clave];
+      colaOcr = colaOcr.then(async () => {
+        try {
+          if (fotosDoc[clave] === f) await procesar(clave, await procesarFoto(await (await fetch(f.dataUrl)).blob()));
+        } catch (e) {
+          console.error(e);
+          toast('No se pudo leer la foto otra vez.', true);
+        }
+      });
+    }
+  });
+
   /** Rellena el formulario con lo leído. Devuelve true si cambió algo. */
   function aplicarOcr(doc) {
     const claves = LADOS.map((l) => `${doc}_${l}`).filter((c) => textos[c]);
     if (!claves.length) return false;
-    const r = parsearDocumento(
-      doc === 'dui' ? 'DUI' : 'CARNET',
-      claves.map((c) => textos[c].texto).join('\n'),
-      claves.map((c) => textos[c].numeros).join('\n'),
-    );
+    const r = parsearLecturas(doc === 'dui' ? 'DUI' : 'CARNET', claves.map((c) => textos[c]));
     let cambio = false;
     const poner = (campo, valor, compartido) => {
-      if (!valor || tocados.has(campo)) return;
+      if (tocados.has(campo)) return;
       const actual = campos[campo].value;
-      if (compartido && actual && origen[campo] !== doc) return; // lo llenó otro documento: se respeta
+      if (!valor) {
+        // Lo había llenado la foto anterior de este documento, que ya se cambió por otra
+        if (actual && origen[campo] === doc) { campos[campo].value = ''; delete origen[campo]; marcarDudoso(campo, false); }
+        return;
+      }
+      if (compartido && actual && origen[campo] !== doc && !reemplazar.has(campo)) return; // lo llenó otro documento: se respeta
       if (campo === 'equipo') valor = opcionEquipo(valor);
       if (actual !== valor) { campos[campo].value = valor; cambio = true; }
       origen[campo] = doc;
+      reemplazar.delete(campo);
+      marcarDudoso(campo, r.dudosos.includes(campo === doc ? 'numero' : campo));
     };
     poner(doc, r.numero, false);
     poner('nombres', r.nombres, true);
@@ -794,6 +849,8 @@ async function iniciar() {
     abriendo = true;
     guardadas.clear();
     quitadas.clear();
+    reemplazar.clear();
+    for (const k of Object.keys(campos)) marcarDudoso(k, false);
     editando = registro;
     existente = null;
     conflicto = '';
@@ -920,7 +977,7 @@ async function iniciar() {
       if (!f.cambiada || f.leida) continue;
       colaOcr = colaOcr.then(async () => {
         try {
-          await procesar(clave, await procesarFoto(await (await fetch(f.dataUrl)).blob()));
+          await procesar(clave, await procesarFoto(f.original ?? (await (await fetch(f.dataUrl)).blob())));
         } catch (e) {
           console.warn('Relectura:', e);
         }

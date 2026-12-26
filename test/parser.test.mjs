@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parsearDocumento, validarDUI, formatearDUI, claveDocumento } from '../js/parser.js';
+import { parsearDocumento, parsearLecturas, fechasExactas, masVotado, duiCreible, validarDUI, formatearDUI, claveDocumento } from '../js/parser.js';
 
 // Clave de documento: la misma persona escrita de formas distintas da la misma clave
 assert.equal(claveDocumento('dui', '05482135-1'), '054821351');
@@ -32,7 +32,7 @@ FECHA DE NACIMIENTO / DATE OF BIRTH
 12345678-4`;
 let r = parsearDocumento('DUI', dui);
 assert.equal(r.numero, '12345678-4');
-assert.equal(r.apellidos, 'Perez Martinez');
+assert.equal(r.apellidos, 'Pérez Martínez');
 assert.equal(r.nombres, 'Juan Carlos');
 assert.equal(r.fechaNacimiento, '1998-06-14');
 
@@ -84,5 +84,29 @@ assert.equal(r.numero, '');
 // Texto basura no debe romper nada
 r = parsearDocumento('DUI', '###  ~~ \n\n  ');
 assert.deepEqual(r, { numero: '', nombres: '', apellidos: '', fechaNacimiento: '', equipo: '' });
+
+// --- Diseño nuevo del DUI ---
+const nuevo = (ap, no) => `Apellidos/ Surname\n${ap}\nNombres/ Given names\n${no}\nConocido por/ Known as\nGénero/ Gender\nM\nLugar de nacimiento/ Place of birth\nSONSONATE\nFecha de nacimiento/ Date of birth\n18/03/1987\nFecha de expedición/ Date of issue\n11/05/2015`;
+r = parsearDocumento('DUI', nuevo('MUÑOZ PEÑATE', 'JOSÉ ANTONIO'));
+assert.deepEqual([r.apellidos, r.nombres, r.fechaNacimiento], ['Muñoz Peñate', 'José Antonio', '1987-03-18']);
+r = parsearDocumento('DUI', nuevo('HERNÁNDEZ DE LA O', '~~').replace('Apellidos/ Surname', 'Apeltidos/ Surnarne'));
+assert.deepEqual([r.apellidos, r.nombres], ['Hernández De La O', '']); // "Conocido por" nunca es un nombre
+r = parsearDocumento('DUI', nuevo('IRMA', 'ENDER JAMES')); // nombres parecidos a "Firma", "Gender" y "Names"
+assert.deepEqual([r.apellidos, r.nombres], ['Irma', 'Ender James']);
+// Expedición y vencimiento no pueden ser la fecha de nacimiento
+assert.equal(parsearDocumento('DUI', 'Date of issue 11/05/2015\n10/05/2023').fechaNacimiento, '');
+assert.deepEqual(fechasExactas('2510712001'), ['2001-07-25']); // las barras leídas como 1 y 7
+assert.deepEqual(fechasExactas('11/05/2023'), []);
+assert.deepEqual(masVotado(['MUÑOZ PENATE', 'MUNOZ PEÑATE', 'OTRA']), { valor: 'MUÑOZ PEÑATE', seguro: true });
+assert.deepEqual(masVotado(['JOSÉ AN TONIO', 'JOSÉ ANTONIO', 'JOSE ANTONIO']), { valor: 'JOSÉ ANTONIO', seguro: true });
+assert.equal(parsearDocumento('DUI', nuevo('HERNANDEZDE LAO', 'ANA')).apellidos, 'Hernandez De La O');
+assert.equal(duiCreible('117052023'), false);
+// Zona codificada del reverso
+r = parsearDocumento('DUI', 'IDSLV054821351<<<<<<<<<<<<<<<<\n8703184M3105105SLV<<<<<<<<<<<0\nMUNOZ<PENATE<<JOSE<ANTONIO<<<<');
+assert.deepEqual(r, { numero: '05482135-1', nombres: 'Jose Antonio', apellidos: 'Munoz Penate', fechaNacimiento: r.fechaNacimiento, equipo: '' });
+// Lo que solo se leyó una vez queda marcado para revisar
+assert.deepEqual(parsearLecturas('DUI', [{ numeros: [['054821351', 1]] }]).dudosos, ['numero']);
+assert.deepEqual(parsearLecturas('DUI', [{ numeros: [['054821351', 2]] }]).dudosos, []);
+assert.deepEqual(parsearLecturas('DUI', [{ texto: 'borrador anterior', numeros: undefined }]).numero, '');
 
 console.log('parser: todas las pruebas pasaron');
