@@ -2,6 +2,8 @@
 // Solo se activa en localhost con ?demo (ver app.js). Sirve para probar la interfaz sin tocar la base real.
 
 import { claveDocumento } from './parser.js';
+import { compararEquipo, compararJugador, rol } from './historial.js';
+import { nombreCompleto } from './util.js';
 
 // Persona dibujada, sin fondo y encuadrada como las fotos que salen de un documento.
 const retratoSvg = (cabello, piel) =>
@@ -46,14 +48,23 @@ export async function crear() {
   const oyentesEquipos = new Set();
   const emitirEquipos = () => oyentesEquipos.forEach((cb) => cb(equipos.map((e) => ({ ...e }))));
 
+  let historial = [];
+  const anotar = (accion, tipo, objetivoId, nombre, cambios = []) => {
+    if (accion !== 'editar' || cambios.length) historial = [{ id: `h${historial.length}`, accion, tipo, objetivoId, nombre, cambios, correo: 'demo@local', cuando: new Date() }, ...historial];
+  };
+  let avisarSesion = () => {};
+  const params = new URLSearchParams(location.search);
+
   const oyentesUsuarios = new Set();
   const emitirUsuarios = () => oyentesUsuarios.forEach((cb) => cb(usuarios.map((u) => ({ ...u }))));
 
   return {
     alCambiarSesion(cb) {
       // ?demo&rol=normal entra como usuario sin permisos de administrador
-      const admin = new URLSearchParams(location.search).get('rol') !== 'normal';
-      setTimeout(() => cb({ email: 'demo@local', admin }, ''), 50);
+      // ?demo&acceso muestra primero la pantalla de acceso (sirve cualquier correo y contraseña inventados)
+      const admin = params.get('rol') !== 'normal';
+      avisarSesion = () => cb({ email: 'demo@local', admin }, '');
+      setTimeout(() => (params.has('acceso') ? cb(null, '') : avisarSesion()), 50);
       return () => {};
     },
 
@@ -62,15 +73,17 @@ export async function crear() {
       setTimeout(emitirEquipos, 30);
       return () => oyentesEquipos.delete(cb);
     },
-    async guardarEquipo({ id, nombre, color1, color2, patron, jugadoresIds = [] }) {
+    async guardarEquipo({ id, nombre, color1, color2, patron, jugadoresIds = [], antes = null }) {
       const e = { id: id || `eq${Date.now()}`, nombre, color1, color2, patron };
       equipos = [...equipos.filter((x) => x.id !== e.id), e];
       jugadores = jugadores.map((p) => (jugadoresIds.includes(p.id) ? { ...p, equipo: nombre } : p));
+      anotar(antes ? 'editar' : 'crear', 'equipo', e.id, nombre, compararEquipo(antes, e, jugadoresIds.length));
       emitirEquipos();
       emitir();
       return e.id;
     },
-    async eliminarEquipo(id) {
+    async eliminarEquipo(id, nombre = '') {
+      anotar('eliminar', 'equipo', id, nombre);
       equipos = equipos.filter((e) => e.id !== id);
       emitirEquipos();
     },
@@ -82,17 +95,30 @@ export async function crear() {
     },
     async crearUsuario({ email, nombre, admin, por }) {
       usuarios = [...usuarios, { email, nombre, admin: !!admin, agregadoPor: por, agregadoEn: new Date() }];
+      anotar('crear', 'usuario', email, email, [{ campo: 'Rol', antes: '', despues: rol(admin) }]);
       emitirUsuarios();
     },
-    async actualizarUsuario(email, cambios) {
-      usuarios = usuarios.map((u) => (u.email === email ? { ...u, ...cambios } : u));
+    async cambiarRol(email, admin) {
+      usuarios = usuarios.map((u) => (u.email === email ? { ...u, admin } : u));
+      anotar('editar', 'usuario', email, email, [{ campo: 'Rol', antes: rol(!admin), despues: rol(admin) }]);
       emitirUsuarios();
     },
-    async quitarUsuario(email) {
+    async quitarUsuario(email, admin = false) {
+      anotar('eliminar', 'usuario', email, email, [{ campo: 'Rol', antes: rol(admin), despues: '' }]);
       usuarios = usuarios.filter((u) => u.email !== email);
       emitirUsuarios();
     },
-    async iniciarSesion() {},
+    async leerHistorial({ objetivoId, desde = 0 } = {}) {
+      const l = historial.filter((a) => !objetivoId || a.objetivoId === objetivoId);
+      const hasta = (desde || 0) + 40;
+      return { asientos: l.slice(desde || 0, hasta), cursor: !objetivoId && l.length > hasta ? hasta : null };
+    },
+    async iniciarSesion() { avisarSesion(); },
+    async entrarConClave(_correo, clave) {
+      if (clave.length < 6) throw Object.assign(new Error('demo'), { code: 'auth/invalid-credential' });
+      avisarSesion();
+    },
+    async pedirClave() {},
     async cerrarSesion() { location.reload(); },
     escuchar(cb) {
       oyentes.add(cb);
@@ -109,15 +135,18 @@ export async function crear() {
       }
       const previo = jugadores.find((p) => p.id === nuevoId);
       const reg = { ...previo, ...datos, id: nuevoId, creadoEn: previo?.creadoEn ?? new Date(), creadoPor: previo?.creadoPor ?? usuario };
+      anotar(previo ? 'editar' : 'crear', 'jugador', nuevoId, nombreCompleto(datos), compararJugador(previo, datos, fotos));
       jugadores = previo ? jugadores.map((p) => (p.id === nuevoId ? reg : p)) : [reg, ...jugadores];
       for (const [clave, data] of Object.entries(fotos)) {
         if (data) fotosDoc.set(`${nuevoId}/${clave}`, data);
         else fotosDoc.delete(`${nuevoId}/${clave}`);
       }
       emitir();
-      return { id: nuevoId, sinLlaves: false };
+      return { id: nuevoId, sinLlaves: false, sinHistorial: false };
     },
     async eliminar(id) {
+      const p = jugadores.find((x) => x.id === id);
+      anotar('eliminar', 'jugador', id, nombreCompleto(p), compararJugador(p, null));
       jugadores = jugadores.filter((p) => p.id !== id);
       emitir();
     },

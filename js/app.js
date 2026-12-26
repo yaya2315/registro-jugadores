@@ -10,6 +10,10 @@ import { construirPlanilla, construirFicha, imprimir } from './impresion.js';
 import { iniciarAdmin } from './admin.js';
 import { iniciarEquipos } from './equipos.js';
 import { iniciarCarnets } from './carnets.js';
+import { iniciarAcceso } from './acceso.js';
+import { iniciarHistorial } from './historial.js';
+import { iniciarNavegacion } from './navegacion.js';
+import { borrarBorrador, guardarBorrador, guardarEscrito, leerBorrador } from './borrador.js';
 
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
@@ -94,23 +98,12 @@ async function iniciar() {
 
   /* ---------- Sesión ---------- */
 
-  $('#btn-login').addEventListener('click', async () => {
-    mostrarLoginMsg('');
-    try {
-      await api.iniciarSesion();
-    } catch (e) {
-      if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
-      console.error(e);
-      mostrarLoginMsg(
-        e.code === 'auth/unauthorized-domain'
-          ? 'Este dominio no está autorizado en Firebase (Authentication > Configuración > Dominios autorizados).'
-          : e.code === 'auth/popup-blocked'
-            ? 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes e inténtalo de nuevo.'
-            : 'No se pudo iniciar sesión. Inténtalo de nuevo.',
-      );
-    }
+  const acceso = iniciarAcceso({ api });
+  const historial = iniciarHistorial({ api });
+  $('#btn-salir').addEventListener('click', async () => {
+    if (usuario) await borrarBorrador(usuario.email);
+    await api.cerrarSesion();
   });
-  $('#btn-salir').addEventListener('click', () => api.cerrarSesion());
 
   api.alCambiarSesion((user, aviso) => {
     cancelarEscucha?.();
@@ -120,19 +113,23 @@ async function iniciar() {
     players = [];
     if (!user) {
       mostrarVista('login');
-      mostrarLoginMsg(aviso);
+      if (aviso) acceso.mensaje(aviso);
       return;
     }
     $('#usuario-email').textContent = user.email;
     $('#btn-admin').hidden = !user.admin; // solo los administradores ven "Administrar"
     mostrarVista('app');
     equipos.escuchar();
+    let primera = true;
     cancelarEscucha = api.escuchar(
       (lista) => {
         players = lista.map(adaptar);
         pintarLista();
         equipos.refrescar();
-        if (dlgForm.open) evaluarRepetido(); // otro teléfono pudo registrar ese DUI/carnet mientras se llenaba el formulario
+        if (primera) {
+          primera = false;
+          recuperarBorrador();
+        } else if (dlgForm.open) evaluarRepetido(); // otro teléfono pudo registrar ese DUI/carnet mientras se llenaba el formulario
       },
       (e) => {
         console.error(e);
@@ -355,6 +352,7 @@ async function iniciar() {
         { class: 'ficha-acciones' },
         el('button', { type: 'button', class: 'btn secundario', text: 'Ver carnet', onclick: () => carnets.abrirUno(p) }),
         el('button', { type: 'button', class: 'btn secundario', text: 'Imprimir ficha', onclick: () => imprimirFicha(p) }),
+        usuario?.admin ? el('button', { type: 'button', class: 'btn secundario', text: 'Ver cambios', onclick: () => historial.abrir({ id: p.id, nombre: nombreCompleto(p) }) }) : null,
       ),
       el('div', { class: 'doc-cards' }, bloqueDoc('dui', 'DUI', p.dui), bloqueDoc('carnet', 'Carnet de fútbol', p.carnet)),
       datos.length
@@ -438,6 +436,11 @@ async function iniciar() {
   let retrato = null; // {dataUrl, cambiada, manual, origen?}
   let colaOcr = Promise.resolve();
   let guardando = false;
+  let inicial = ''; // cómo estaba el formulario al abrirlo: si ya no es igual, hay algo que se puede perder
+  let abriendo = false;
+  let cierreOk = false; // se cierra a propósito (guardado o "Salir")
+  const guardadas = new Set(); // fotos de documento que este jugador ya tiene en la base
+  const quitadas = new Set(); // de esas, las que se quitaron en el formulario
   let existente = null; // jugador ya registrado con el mismo DUI/carnet: al guardar se actualiza, no se crea otro
   let conflicto = ''; // motivo por el que no se puede guardar (número de otro jugador, o DUI y carnet de dos distintos)
 
@@ -552,6 +555,7 @@ async function iniciar() {
       });
     }
     quitar.addEventListener('click', () => {
+      if (guardadas.has(clave)) quitadas.add(clave);
       delete fotosDoc[clave];
       delete textos[clave];
       pintarSlot(clave);
@@ -576,6 +580,7 @@ async function iniciar() {
     $('.foto-vacio', marco).hidden = !!f;
     if (f) marco.prepend(el('img', { src: f.dataUrl, alt: `Foto ${clave.replace('_', ' ')}` }));
     $('[class*="peligro"]', cont).hidden = !f;
+    anotarBorrador(true);
   }
 
   /* --- Estado de lectura --- */
@@ -598,6 +603,7 @@ async function iniciar() {
       return toast('No se pudo leer esa imagen.', true);
     }
     fotosDoc[clave] = { dataUrl: proc.dataUrl, cambiada: true };
+    quitadas.delete(clave);
     delete textos[clave];
     pintarSlot(clave);
     actualizarMarcas();
@@ -645,6 +651,8 @@ async function iniciar() {
       }
     }
     estadoOcr(false);
+    if (fotosDoc[clave]) fotosDoc[clave].leida = true;
+    anotarBorrador(true);
     // Quitaron la foto o ya cerraron el formulario (p. ej. guardaron antes de que terminara la lectura): no se avisa nada.
     if (!fotosDoc[clave] || !dlgForm.open) return;
 
@@ -694,6 +702,7 @@ async function iniciar() {
     $('.retrato-vacio', marco).toggleAttribute('hidden', !!retrato); // es un SVG: la propiedad .hidden no le hace efecto
     if (retrato) marco.prepend(el('img', { src: retrato.dataUrl, alt: 'Foto del jugador' }));
     $('#ret-quitar').hidden = !retrato;
+    anotarBorrador(true);
   }
 
   /* --- Equipo del jugador --- */
@@ -722,6 +731,7 @@ async function iniciar() {
       alGuardar: (nombre) => {
         campos.equipo.value = opcionEquipo(nombre);
         tocados.add('equipo');
+        anotarBorrador();
       },
     }),
   );
@@ -780,7 +790,10 @@ async function iniciar() {
 
   /* --- Abrir / guardar --- */
 
-  async function abrirFormulario(registro = null) {
+  async function abrirFormulario(registro = null, borrador = null) {
+    abriendo = true;
+    guardadas.clear();
+    quitadas.clear();
     editando = registro;
     existente = null;
     conflicto = '';
@@ -809,6 +822,9 @@ async function iniciar() {
       campos.equipo.value = equiposActuales().find(([k]) => k === filtro.equipo)?.[1] ?? '';
     }
     form.elements.doc.value = registro && !registro.dui && registro.carnet ? 'carnet' : 'dui';
+    inicial = instantanea();
+    ficha = borrador?.ficha ?? `${Date.now()}-${Math.random()}`;
+    if (borrador) aplicarBorrador(borrador);
     mostrarSeccion();
     CLAVES.forEach(pintarSlot);
     pintarRetrato();
@@ -816,14 +832,18 @@ async function iniciar() {
     actualizarMarcas();
     evaluarRepetido();
     dlgForm.showModal();
+    abriendo = false;
+    if (borrador) releerPendientes();
 
     if (registro) {
       const { fotos, deAntiguas } = await cargarFotosDe(registro);
       if (editando?.id !== registro.id) return;
       for (const c of CLAVES) {
-        if (fotos[c] && !fotosDoc[c]) {
+        if (!fotos[c]) continue;
+        guardadas.add(c);
+        if (!fotosDoc[c] && !quitadas.has(c)) {
           // Las del formato anterior se vuelven a guardar con las claves nuevas.
-          fotosDoc[c] = { dataUrl: fotos[c], cambiada: deAntiguas.has(c) };
+          fotosDoc[c] = { dataUrl: fotos[c], cambiada: deAntiguas.has(c), antigua: deAntiguas.has(c) };
           pintarSlot(c);
         }
       }
@@ -832,6 +852,129 @@ async function iniciar() {
   }
 
   $('#btn-nuevo').addEventListener('click', () => abrirFormulario());
+
+  /* --- No perder lo escrito: borrador y aviso al salir --- */
+
+  /** Todo lo que se perdería al salir, resumido en un texto para comparar. */
+  function instantanea() {
+    return JSON.stringify([
+      Object.values(campos).map((c) => c.value),
+      CLAVES.map((c) => (fotosDoc[c]?.cambiada && !fotosDoc[c].antigua ? 'nueva' : quitadas.has(c) ? 'quitada' : '')),
+      retrato?.cambiada ? 'nuevo' : editando?.foto && !retrato ? 'quitado' : '',
+    ]);
+  }
+  const haySinGuardar = () => dlgForm.open && instantanea() !== inicial;
+
+  let ficha = ''; // identifica esta apertura del formulario
+  let esperaBorrador;
+  const escrito = () => ({
+    ficha,
+    id: editando?.id ?? null,
+    valores: Object.fromEntries(Object.entries(campos).map(([k, c]) => [k, c.value])),
+    doc: docActual(),
+    quitadas: [...quitadas],
+    sinRetrato: !retrato,
+    tocados: [...tocados],
+    origen: { ...origen },
+  });
+  const sePuedeAnotar = () => dlgForm.open && !abriendo && !guardando && !!usuario;
+
+  /** Lo escrito se guarda al instante; las fotos, enseguida (`ya`) o cuando se deja de escribir. */
+  function anotarBorrador(ya = false) {
+    if (!sePuedeAnotar()) return;
+    clearTimeout(esperaBorrador);
+    if (!haySinGuardar()) { borrarBorrador(usuario.email); return; }
+    guardarEscrito(usuario.email, escrito());
+    if (ya) escribirBorrador();
+    else esperaBorrador = setTimeout(escribirBorrador, 350);
+  }
+  function escribirBorrador() {
+    clearTimeout(esperaBorrador);
+    if (!sePuedeAnotar() || !haySinGuardar()) return;
+    guardarBorrador(usuario.email, escrito(), {
+      fotos: Object.fromEntries(Object.entries(fotosDoc).filter(([, f]) => f.cambiada && !f.antigua)),
+      retrato: retrato?.cambiada ? retrato : null,
+      textos: { ...textos },
+    });
+  }
+  form.addEventListener('input', () => anotarBorrador());
+  form.addEventListener('change', () => anotarBorrador());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) escribirBorrador(); });
+
+  function aplicarBorrador(b) {
+    for (const [k, v] of Object.entries(b.valores)) if (campos[k]) campos[k].value = k === 'equipo' && v && v !== SIN_EQUIPO ? opcionEquipo(v) : v;
+    form.elements.doc.value = b.doc;
+    fotosDoc = { ...b.fotos };
+    textos = { ...b.textos };
+    b.quitadas.forEach((c) => quitadas.add(c));
+    if (b.retrato) retrato = b.retrato;
+    else if (b.sinRetrato) retrato = null;
+    tocados.clear();
+    b.tocados.forEach((c) => tocados.add(c));
+    Object.assign(origen, b.origen);
+  }
+
+  /** Fotos que se estaban leyendo cuando se recargó la página: se leen de nuevo. */
+  function releerPendientes() {
+    for (const [clave, f] of Object.entries(fotosDoc)) {
+      if (!f.cambiada || f.leida) continue;
+      colaOcr = colaOcr.then(async () => {
+        try {
+          await procesar(clave, await procesarFoto(await (await fetch(f.dataUrl)).blob()));
+        } catch (e) {
+          console.warn('Relectura:', e);
+        }
+      });
+    }
+  }
+
+  async function recuperarBorrador() {
+    const b = await leerBorrador(usuario.email);
+    if (!b || dlgForm.open) return;
+    const registro = b.id ? players.find((p) => p.id === b.id) : null;
+    if (b.id && !registro) { borrarBorrador(usuario.email); return; } // ese jugador ya lo borraron
+    await abrirFormulario(registro, b);
+    toast('Recuperamos lo que estabas llenando.');
+  }
+
+  const dlgSalir = $('#dlg-salir');
+  function cerrarFormulario() {
+    cierreOk = true;
+    dlgForm.close();
+  }
+  /** Cerrar, Cancelar, Esc o "atrás": si hay algo sin guardar, pregunta antes. */
+  function pedirCierre() {
+    if (guardando || dlgSalir.open) return;
+    if (!haySinGuardar()) { cerrarFormulario(); return; }
+    $('#sa-texto').textContent = editando ? 'Se perderán los cambios que hiciste a este jugador.' : 'Se perderá lo que llevas de este jugador, incluidas las fotos.';
+    dlgSalir.returnValue = '';
+    dlgSalir.showModal();
+  }
+  dlgSalir.addEventListener('close', () => { if (dlgSalir.returnValue === 'salir') cerrarFormulario(); });
+  dlgForm.addEventListener('cancel', (ev) => {
+    if (ev.target !== dlgForm) return; // cancelar el selector de fotos también avisa con "cancel"
+    ev.preventDefault();
+    pedirCierre();
+  });
+  dlgForm.addEventListener('close', () => {
+    // Chrome cierra a la fuerza si se insiste con "atrás": se vuelve a abrir tal como estaba y se pregunta
+    if (!cierreOk) {
+      dlgForm.showModal();
+      pedirCierre();
+      return;
+    }
+    cierreOk = false;
+    clearTimeout(esperaBorrador);
+    if (usuario) borrarBorrador(usuario.email);
+  });
+
+  iniciarNavegacion({
+    alRetroceder: (ventana) => {
+      if (ventana !== dlgForm) return false;
+      pedirCierre();
+      return true;
+    },
+  });
 
   function errorForm(msg) {
     const e = $('#form-error');
@@ -876,7 +1019,7 @@ async function iniciar() {
     for (const clave of CLAVES) {
       const f = fotosDoc[clave];
       if (f?.cambiada) fotos[clave] = f.dataUrl;
-      else if (!f && editando) fotos[clave] = null; // la quitaron
+      else if (!f && quitadas.has(clave)) fotos[clave] = null;
     }
 
     guardando = true;
@@ -886,11 +1029,11 @@ async function iniciar() {
     try {
       const actualizando = !!existente;
       const resultado = await api.guardar({ id: editando?.id ?? existente?.id, datos, fotos, usuario: usuario.email, borrarAntiguas: !!editando?.tipo });
-      dlgForm.close();
+      cerrarFormulario();
       toast(actualizando ? 'Ficha actualizada. No se creó otro jugador.' : editando ? 'Cambios guardados.' : 'Jugador guardado.');
-      if (resultado?.sinLlaves && usuario.admin) {
+      if ((resultado?.sinLlaves || resultado?.sinHistorial) && usuario.admin) {
         // Solo a los administradores: son quienes pueden publicar las reglas en Firebase.
-        toast('Guardado. Falta publicar las reglas nuevas de Firebase (firestore.rules) para que no se repitan DUI o carnets entre teléfonos.', true);
+        toast('Guardado, pero sin anotarlo en el historial: falta publicar las reglas nuevas de Firebase (firestore.rules).', true);
       }
     } catch (e) {
       console.error(e);
@@ -964,5 +1107,9 @@ async function iniciar() {
   iniciarAdmin({ api, getUsuario: () => usuario, getJugadores: () => players, getEquipos: () => equipos.lista(), toast });
 
   /* ---------- Cerrar diálogos ---------- */
-  $$('[data-cerrar]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+  $$('[data-cerrar]').forEach((b) => b.addEventListener('click', () => {
+    const d = b.closest('dialog');
+    if (d === dlgForm) pedirCierre();
+    else d.close();
+  }));
 }

@@ -569,7 +569,7 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .lista > li { content-visibility: auto; contain-intrinsic-size: auto 126px; }
 
 .hero-botones { display: flex; gap: 8px; }
-.ficha-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ficha-acciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 
 /* ---------- Carnets ---------- */
 .ca-todos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
@@ -592,3 +592,19 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .ca-hoja svg { position: absolute; inset: 0; width: 100%; stroke: #8a8a8a; stroke-width: .1; }
 .ca-hoja p { position: absolute; display: flex; justify-content: space-between; margin: 0; font-size: 7.5pt; line-height: 1; color: #444; }
 #dlg-carnet { width: min(560px, 94vw); }
+
+/* ---------- Acceso ---------- */
+.form-login { width: 100%; display: grid; gap: 14px; text-align: left; }
+.login-clave { width: 100%; display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--borde); }
+.login-clave p { font-size: .92rem; }
+.tarjeta-centro .aviso.info { color: var(--texto); }
+
+/* ---------- Historial ---------- */
+.hist-filtros { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 10px; }
+.hist-lista { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--borde); }
+.hist { padding: 14px 0; border-bottom: 1px solid var(--borde); display: grid; gap: 4px; }
+.hist p { margin: 0; overflow-wrap: anywhere; }
+.hist-cuando { color: var(--suave); font-size: .9rem; }
+.hist-cambios { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: .92rem; overflow-wrap: anywhere; }
+.hist-cambios > li > span:first-child, .hist-cambios s { color: var(--suave); }
+.hist-nuevo { font-weight: 600; }

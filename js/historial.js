@@ -1,0 +1,129 @@
+// Historial: quién agregó, cambió o borró jugadores, equipos y usuarios, cuándo y qué cambió.
+//
+// Cada registro se escribe junto con el cambio (misma transacción). Las reglas de Firestore exigen que
+// lleve el correo de quien está conectado y la hora del servidor, y no dejan editarlo ni borrarlo.
+
+import { $, el, fechaHora, fechaLegible } from './util.js';
+import { normalizar } from './parser.js';
+
+const CAMPOS = {
+  nombres: 'Nombres', apellidos: 'Apellidos', dui: 'DUI', carnet: 'Carnet', fechaNacimiento: 'Nacimiento', equipo: 'Equipo',
+  posicion: 'Posición', camiseta: 'N.º de camiseta', telefono: 'Teléfono', notas: 'Notas',
+};
+const FOTOS = { dui_frente: 'Foto DUI frente', dui_reverso: 'Foto DUI reverso', carnet_frente: 'Foto carnet frente', carnet_reverso: 'Foto carnet reverso' };
+
+const corto = (v) => String(v ?? '').slice(0, 300);
+
+/**
+ * Qué cambió en un jugador. Las fotos solo se mencionan: no se copian al historial.
+ * @returns {{campo: string, antes: string, despues: string}[]}
+ */
+export function compararJugador(antes, despues, fotos = {}) {
+  const a = { ...antes };
+  if (antes && !a.dui && !a.carnet && a.numero) a[a.tipo === 'DUI' ? 'dui' : 'carnet'] = a.numero; // formato anterior
+  const cambios = [];
+  for (const [k, campo] of Object.entries(CAMPOS)) {
+    const ver = (v) => corto(k === 'fechaNacimiento' ? fechaLegible(v) : v);
+    if (despues && !(k in despues)) continue;
+    const [x, y] = [ver(a[k]), ver(despues?.[k])];
+    if (x !== y) cambios.push({ campo, antes: x, despues: y });
+  }
+  if (despues && 'foto' in despues && (a.foto || '') !== (despues.foto || '')) {
+    cambios.push({ campo: 'Foto del jugador', antes: '', despues: !despues.foto ? 'quitada' : a.foto ? 'cambiada' : 'agregada' });
+  }
+  for (const [k, campo] of Object.entries(FOTOS)) if (k in fotos) cambios.push({ campo, antes: '', despues: fotos[k] ? 'agregada o cambiada' : 'quitada' });
+  return cambios;
+}
+
+export const rol = (admin) => (admin ? 'Administrador' : 'Usuario');
+
+export function compararEquipo(antes, despues, jugadores = 0) {
+  const cambios = [];
+  for (const [k, campo] of [['nombre', 'Nombre'], ['color1', 'Color principal'], ['color2', 'Segundo color']]) {
+    const [x, y] = [corto(antes?.[k]), corto(despues?.[k])];
+    if (x !== y) cambios.push({ campo, antes: x, despues: y });
+  }
+  if (jugadores) cambios.push({ campo: 'Jugadores actualizados', antes: '', despues: String(jugadores) });
+  return cambios;
+}
+
+/* ---------- Pantalla ---------- */
+
+const FRASE = {
+  jugador: { crear: 'agregó al jugador', editar: 'cambió al jugador', eliminar: 'borró al jugador' },
+  usuario: { crear: 'dio acceso a', editar: 'cambió el rol de', eliminar: 'quitó el acceso a' },
+  equipo: { crear: 'creó el equipo', editar: 'cambió el equipo', eliminar: 'borró el equipo' },
+};
+
+export function iniciarHistorial({ api }) {
+  const dlg = $('#dlg-historial');
+  let asientos = [];
+  let cursor = null;
+  let objetivo = null; // jugador del que se ven los cambios, o null para todo
+  let turno = 0;
+
+  const fila = (a) =>
+    el(
+      'li',
+      { class: `hist hist-${a.accion}` },
+      el('p', { class: 'hist-que' }, el('strong', { text: a.correo || 'Alguien' }), ` ${FRASE[a.tipo]?.[a.accion] ?? 'hizo un cambio en'} `, el('strong', { text: a.nombre || '(sin nombre)' })),
+      el('p', { class: 'hist-cuando', text: a.cuando ? fechaHora(a.cuando) : 'Ahora mismo' }),
+      a.cambios?.length
+        ? el('ul', { class: 'hist-cambios' }, a.cambios.map((c) => el('li', {}, el('span', { text: `${c.campo}: ` }), c.antes ? el('s', { text: c.antes }) : null, c.antes ? ' → ' : null, el('span', { class: 'hist-nuevo', text: c.despues || 'vacío' }))))
+        : null,
+    );
+
+  function pintar() {
+    const tipo = $('#hi-tipo').value;
+    const texto = normalizar($('#hi-buscar').value.trim());
+    const vistos = asientos.filter((a) => (!tipo || a.tipo === tipo) && (!texto || normalizar([a.correo, a.nombre, ...(a.cambios ?? []).flatMap((c) => [c.antes, c.despues])].join(' ')).includes(texto)));
+    $('#hi-lista').replaceChildren(...vistos.map(fila));
+    $('#hi-mas').hidden = !cursor;
+    const vacio = $('#hi-vacio');
+    vacio.hidden = vistos.length > 0;
+    vacio.textContent = asientos.length ? 'Nada coincide con lo que buscas en lo cargado hasta ahora.' : 'Todavía no hay cambios registrados. Se empiezan a guardar desde hoy.';
+  }
+
+  async function cargar(desde = null) {
+    const mio = ++turno;
+    $('#hi-mas').disabled = true;
+    try {
+      const r = await api.leerHistorial({ objetivoId: objetivo?.id, desde });
+      if (mio !== turno) return;
+      asientos = desde ? [...asientos, ...r.asientos] : r.asientos;
+      cursor = r.cursor;
+      pintar();
+    } catch (e) {
+      if (mio !== turno) return;
+      console.error(e);
+      const vacio = $('#hi-vacio');
+      vacio.hidden = false;
+      vacio.textContent = e.code === 'permission-denied' ? 'Falta publicar las reglas nuevas de Firebase (firestore.rules) para usar el historial.' : 'No se pudo leer el historial. Revisa tu conexión.';
+    } finally {
+      $('#hi-mas').disabled = false;
+    }
+  }
+
+  /** @param {{id: string, nombre: string}|null} [de]  jugador, o null para ver todo */
+  function abrir(de = null) {
+    objetivo = de;
+    asientos = [];
+    cursor = null;
+    $('#hi-titulo').textContent = de ? `Cambios de ${de.nombre}` : 'Historial de cambios';
+    $('#hi-filtros').hidden = !!de;
+    $('#hi-tipo').value = '';
+    $('#hi-buscar').value = '';
+    $('#hi-lista').replaceChildren();
+    $('#hi-mas').hidden = true;
+    $('#hi-vacio').hidden = false;
+    $('#hi-vacio').textContent = 'Cargando…';
+    dlg.showModal();
+    cargar();
+  }
+
+  $('#btn-historial').addEventListener('click', () => abrir());
+  $('#hi-mas').addEventListener('click', () => cargar(cursor));
+  $('#hi-tipo').addEventListener('change', pintar);
+  $('#hi-buscar').addEventListener('input', pintar);
+  return { abrir };
+}

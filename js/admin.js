@@ -49,6 +49,20 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, toast 
     }
   }
 
+  /** Comparte por WhatsApp, correo, etc. (o copia) cómo entrar por primera vez. */
+  async function invitar(email) {
+    const text = `Ya tienes acceso al Registro de jugadores.\n1. Entra a ${location.origin}${location.pathname}\n2. Escribe tu correo: ${email}\n3. Toca «Crear mi contraseña» y sigue el enlace que te llega al correo.`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else {
+        await navigator.clipboard.writeText(text);
+        toast('Invitación copiada. Pégala en un mensaje.');
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') toast('No se pudo compartir la invitación.', true);
+    }
+  }
+
   function fila(u) {
     const yo = getUsuario().email.toLowerCase() === u.email;
     const acciones = yo
@@ -56,13 +70,14 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, toast 
       : el(
           'div',
           { class: 'usuario-acciones' },
+          el('button', { type: 'button', class: 'btn secundario peq', text: 'Enviar invitación', onclick: () => invitar(u.email) }),
           el('button', {
             type: 'button',
             class: 'btn secundario peq',
             text: u.admin ? 'Quitar administrador' : 'Hacer administrador',
             onclick: () => {
-              const msg = u.admin ? `¿Quitar el rol de administrador a ${u.email}? Seguirá pudiendo entrar a la app.` : `¿Dar rol de administrador a ${u.email}? Podrá agregar y quitar usuarios y descargar respaldos.`;
-              if (confirm(msg)) accion(u.admin ? 'Ya no es administrador.' : 'Ahora es administrador.', () => api.actualizarUsuario(u.email, { admin: !u.admin }));
+              const msg = u.admin ? `¿Quitar el rol de administrador a ${u.email}? Seguirá pudiendo entrar a la app.` : `¿Dar rol de administrador a ${u.email}? Podrá agregar y quitar usuarios, nombrar administradores, ver el historial y descargar respaldos.`;
+              if (confirm(msg)) accion(u.admin ? 'Ya no es administrador.' : 'Ahora es administrador.', () => api.cambiarRol(u.email, !u.admin));
             },
           }),
           el('button', {
@@ -70,7 +85,7 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, toast 
             class: 'btn texto peq peligro',
             text: 'Quitar acceso',
             onclick: () => {
-              if (confirm(`¿Quitar el acceso a ${u.email}? Ya no podrá entrar a la app.`)) accion('Acceso quitado.', () => api.quitarUsuario(u.email));
+              if (confirm(`¿Quitar el acceso a ${u.email}? Ya no podrá entrar a la app.`)) accion('Acceso quitado.', () => api.quitarUsuario(u.email, u.admin));
             },
           }),
         );
@@ -107,7 +122,7 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, toast 
     const admin = $('#u-admin').checked;
     if (!CORREO_VALIDO.test(email)) return error('Escribe un correo válido.');
     if (usuarios.some((u) => u.email === email)) return error('Ese correo ya está en la lista.');
-    accion(`${email} ya puede entrar.`, async () => {
+    accion(`${email} ya tiene acceso. Envíale la invitación para que cree su contraseña.`, async () => {
       await api.crearUsuario({ email, nombre, admin, por: getUsuario().email });
       form.reset();
     });

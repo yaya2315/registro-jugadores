@@ -38,11 +38,20 @@
       <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#i-escudo"/></svg>
       <h1>Registro de jugadores</h1>
       <p class="sub">Acceso solo para usuarios autorizados.</p>
-      <button id="btn-login" class="btn primario grande">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.23 1.4-1.6 4.1-5.35 4.1a5.9 5.9 0 1 1 0-11.8c1.87 0 3.12.8 3.84 1.48l2.62-2.52A9.4 9.4 0 0 0 12 3.3a9.7 9.7 0 1 0 0 19.4c5.6 0 9.3-3.93 9.3-9.5 0-.64-.07-1.12-.15-1.6Z"/></svg>
-        Ingresar con Google
-      </button>
+      <form id="form-login" class="form-login" novalidate>
+        <label class="campo"><span>Correo</span><input id="l-correo" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+        <label class="campo"><span>Contraseña</span><input id="l-clave" type="password" autocomplete="current-password"></label>
+        <button id="btn-entrar" type="submit" class="btn primario grande">Entrar</button>
+      </form>
       <p id="login-msg" class="aviso error" role="alert" hidden></p>
+      <div class="login-clave">
+        <p>¿Primera vez o la olvidaste? Escribe tu correo arriba y toca:</p>
+        <button id="btn-clave" type="button" class="btn secundario grande">Crear mi contraseña</button>
+      </div>
+      <button id="btn-login" type="button" class="btn texto grande">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.23 1.4-1.6 4.1-5.35 4.1a5.9 5.9 0 1 1 0-11.8c1.87 0 3.12.8 3.84 1.48l2.62-2.52A9.4 9.4 0 0 0 12 3.3a9.7 9.7 0 1 0 0 19.4c5.6 0 9.3-3.93 9.3-9.5 0-.64-.07-1.12-.15-1.6Z"/></svg>
+        Entrar con Google
+      </button>
 
       <div id="instalar" class="instalar" hidden>
         <p>¿Usas el celular? Instala la app para abrirla con un toque, sin buscar el enlace.</p>
@@ -318,25 +327,31 @@
     <div class="hoja-cuerpo">
       <section class="bloque" aria-label="Usuarios autorizados">
         <h3>Usuarios autorizados</h3>
-        <p class="ayuda">Quien esté en esta lista puede entrar con su cuenta de Google. Los <strong>administradores</strong> además pueden agregar y quitar usuarios y descargar respaldos.</p>
+        <p class="ayuda">Quien esté en esta lista puede entrar a la app. Los <strong>administradores</strong> además pueden agregar a más personas, nombrar administradores, ver el historial y descargar respaldos.</p>
         <p id="usuarios-resumen" class="resumen-usuarios"></p>
         <ul id="lista-usuarios" class="usuarios"></ul>
 
         <form id="form-usuario" class="agregar-usuario" novalidate>
           <h4 class="sub-titulo">Agregar a alguien</h4>
           <label class="campo">
-            <span>Correo de Google *</span>
-            <input id="u-correo" type="email" inputmode="email" autocomplete="off" placeholder="nombre@gmail.com" required>
+            <span>Correo *</span>
+            <input id="u-correo" type="email" inputmode="email" autocomplete="off" placeholder="nombre@correo.com" required>
           </label>
           <label class="campo">
             <span>Nombre (opcional)</span>
             <input id="u-nombre" autocomplete="off" maxlength="80">
           </label>
           <label class="check"><input id="u-admin" type="checkbox"><span>Es administrador</span></label>
-          <p class="ayuda">La persona entra con «Ingresar con Google» usando exactamente ese correo.</p>
+          <p class="ayuda">Sirve cualquier correo. La persona lo escribe al entrar, toca «Crear mi contraseña» y elige la suya con el enlace que le llega.</p>
           <p id="usuario-error" class="aviso error" role="alert" hidden></p>
           <button type="submit" class="btn primario">Agregar</button>
         </form>
+      </section>
+
+      <section class="bloque" aria-label="Historial">
+        <h3>Historial</h3>
+        <p class="ayuda">Quién agregó, cambió o borró a cada jugador, equipo o usuario, con su correo, la hora y qué cambió.</p>
+        <button id="btn-historial" type="button" class="btn secundario">Ver historial de cambios</button>
       </section>
 
       <section class="bloque" aria-label="Respaldo">
@@ -432,6 +447,37 @@
       <div class="cuadro-pie">
         <button type="button" class="btn secundario" data-cerrar>Cancelar</button>
         <button type="submit" id="eq-guardar" class="btn primario">Guardar equipo</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Historial de cambios (solo administradores) -->
+  <dialog id="dlg-historial" class="hoja">
+    <header class="hoja-cab">
+      <h2 id="hi-titulo">Historial de cambios</h2>
+      <button type="button" class="btn texto" data-cerrar>Cerrar</button>
+    </header>
+    <div class="hoja-cuerpo">
+      <div id="hi-filtros" class="hist-filtros">
+        <label class="campo"><span>Buscar</span><input id="hi-buscar" type="search" placeholder="Correo o jugador" autocomplete="off"></label>
+        <label class="campo"><span>Mostrar</span>
+          <select id="hi-tipo"><option value="">Todo</option><option value="jugador">Jugadores</option><option value="usuario">Usuarios</option><option value="equipo">Equipos</option></select>
+        </label>
+      </div>
+      <p id="hi-vacio" class="ayuda" hidden></p>
+      <ul id="hi-lista" class="hist-lista"></ul>
+      <button id="hi-mas" type="button" class="btn secundario" hidden>Ver más antiguos</button>
+    </div>
+  </dialog>
+
+  <!-- Aviso antes de perder lo escrito -->
+  <dialog id="dlg-salir" class="cuadro" aria-labelledby="sa-titulo">
+    <form method="dialog">
+      <h2 id="sa-titulo">¿Salir sin guardar?</h2>
+      <p id="sa-texto" class="ayuda">Se perderá lo que llevas de este jugador.</p>
+      <div class="cuadro-pie">
+        <button value="salir" class="btn secundario peligro">Salir</button>
+        <button value="quedarse" class="btn primario" autofocus>Quedarme</button>
       </div>
     </form>
   </dialog>

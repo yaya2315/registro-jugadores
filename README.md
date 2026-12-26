@@ -2,20 +2,20 @@
 
 Aplicación web (instalable en el celular) para registrar jugadores tomando fotos de su **DUI** o **carnet de fútbol**. La app lee el texto de la foto (OCR), extrae la foto del rostro del documento, rellena la ficha, y al guardar todo queda en **Firebase (Firestore)**. Solo pueden entrar las cuentas que el administrador autorice.
 
-- Inicio de sesión: Google (Firebase Authentication)
+- Inicio de sesión: correo con contraseña propia, o Google (Firebase Authentication)
 - Base de datos: Cloud Firestore
 - Lectura de fotos: Tesseract.js, y detección de rostro con MediaPipe. Ambos se ejecutan en el propio navegador: las fotos no se envían a ningún servicio de OCR
 - Hosting: GitHub Pages (sitio estático, sin compilación)
 
 ## Cómo funciona
 
-1. La persona autorizada inicia sesión con Google.
+1. La persona autorizada entra con su correo y contraseña, o con Google. La primera vez escribe su correo, toca **Crear mi contraseña** y la elige con el enlace que le llega.
 2. Pulsa **Nuevo jugador** y toma foto del frente y reverso del **DUI** y/o del **carnet** (o las sube de la galería). Un mismo jugador puede tener los dos documentos.
 3. La app rellena número de documento, nombres, apellidos y fecha de nacimiento, y **saca la foto del jugador** del documento, como foto de carnet y sin fondo. Si ya hay fotos de documento en el formulario, el botón «Sacar del documento» repite el recorte. **Siempre hay que revisar los datos**: el OCR puede equivocarse. En el DUI se valida además el dígito verificador. Si la foto del rostro no sale bien, se puede tomar o subir otra.
 4. Al guardar, el jugador aparece en el **Plantel**: una fila por jugador con su foto a la izquierda y su nombre, equipo, edad y posición a la derecha, más marcas de qué documentos ya tiene registrados.
 5. Desde el plantel: búsqueda (sin importar tildes), filtros (con DUI, con carnet, falta documento, por equipo), orden, ficha completa con fotos ampliables, edición, borrado y exportación a Excel.
 6. **Imprimir planilla:** una hoja horizontal por equipo (o de todos) con foto, nombre, DUI, carnet, nacimiento, posición, camiseta y columna de firma. En el diálogo de impresión se elige «Guardar como PDF». La **ficha** de cada jugador también se imprime, con las fotos de sus documentos.
-7. **Administrar** (solo administradores): agregar o quitar usuarios, hacer a otros administradores y descargar el **respaldo completo**: un ZIP con una carpeta por jugador (su cara y las fotos de sus documentos como archivos), una tabla para Excel (`jugadores.csv`) y todos los datos (`respaldo.json`). Contiene DUI y fotos: hay que guardarlo con cuidado. Por ahora la app no tiene botón para restaurarlo.
+7. **Administrar** (solo administradores): agregar o quitar usuarios, hacer a otros administradores, ver el **historial** de cambios y descargar el **respaldo completo**: un ZIP con una carpeta por jugador (su cara y las fotos de sus documentos como archivos), una tabla para Excel (`jugadores.csv`) y todos los datos (`respaldo.json`). Contiene DUI y fotos: hay que guardarlo con cuidado. Por ahora la app no tiene botón para restaurarlo.
 
 Las fotos de los documentos se reducen y comprimen (JPEG) y se guardan en Firestore, así no hace falta Firebase Storage (que exige plan de pago).
 
@@ -24,7 +24,7 @@ Las fotos de los documentos se reducen y comprimen (JPEG) y se guardan en Firest
 ### 1. Crear el proyecto de Firebase
 1. Entra a <https://console.firebase.google.com> y crea un proyecto (puedes desactivar Google Analytics).
 2. **Compilación > Firestore Database > Crear base de datos**. Elige una región cercana (por ejemplo `us-east1`) y modo **producción**.
-3. **Compilación > Authentication > Comenzar > Google > Habilitar**. Pon un correo de soporte y guarda.
+3. **Compilación > Authentication > Comenzar**. Habilita **Google** (pon un correo de soporte) y también **Correo electrónico/contraseña**.
 4. **Authentication > Configuración > Dominios autorizados > Agregar dominio**: `yaya2315.github.io`.
 5. **Configuración del proyecto (engrane) > Tus apps > Web (`</>`)**: registra una app y copia el objeto `firebaseConfig`.
 
@@ -46,7 +46,7 @@ En **Firestore Database > Datos**:
 
 Desde ese momento, al entrar a la app aparece el botón **Administrar** (arriba), donde se agregan o quitan usuarios, se hacen otros administradores y se descarga el respaldo.
 Un administrador no puede quitarse a sí mismo el acceso ni el rol, así que siempre queda al menos uno.
-Quien no esté en la lista no puede leer ni escribir nada, aunque entre con Google.
+Quien no esté en la lista no puede leer ni escribir nada, aunque tenga cuenta.
 
 > Si ya habías publicado las reglas anteriores, vuelve a pegar `firestore.rules` y publícalas: las reglas nuevas son las que validan los roles.
 
@@ -69,6 +69,7 @@ node test/parser.test.mjs
 
 ```
 allowed/{correo}                 -> usuarios autorizados: nombre, admin (true/false), agregadoPor, agregadoEn
+historial/{id}                   -> accion, tipo, objetivoId, nombre, correo, cuando, cambios [{campo, antes, despues}]
                                     (solo los administradores pueden cambiarla)
 players/{id}                     -> nombres, apellidos, fechaNacimiento, equipo, posicion, camiseta,
                                     telefono, notas, dui, carnet, foto (retrato 3:4),
@@ -122,6 +123,8 @@ Con `npx serve .` abre `http://localhost:3000/?demo`. Con `?demo&jugadores=40` s
 ## Privacidad
 
 El DUI es un dato personal sensible. Recomendaciones:
+- El historial se escribe junto con cada cambio hecho desde la app. Las reglas exigen el correo de quien está conectado y la hora del servidor, y no dejan editarlo ni borrarlo. Lo que se cambie directo en la consola de Firebase no queda anotado.
+- Lo que se está llenando en un registro se guarda en ese dispositivo (máximo un día) para no perderlo al recargar. Se borra al guardar, al salir sin guardar o al cerrar sesión.
 - Autoriza solo a quien lo necesite y revisa la colección `allowed` de vez en cuando.
 - Descarga (CSV) y comparte los datos con cuidado.
 - Los datos de Firestore están cifrados por Google en tránsito y en reposo.

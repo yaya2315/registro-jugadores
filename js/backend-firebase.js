@@ -9,6 +9,8 @@
 
 import { firebaseConfig } from './firebase-config.js';
 import { claveDocumento } from './parser.js';
+import { compararEquipo, compararJugador, rol } from './historial.js';
+import { nombreCompleto } from './util.js';
 
 const TIPOS = ['dui', 'carnet'];
 
@@ -35,6 +37,34 @@ export async function crear({ sdk } = {}) {
   const app = initializeApp(firebaseConfig);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
+
+  const quien = () => (auth.currentUser?.email ?? '').toLowerCase();
+
+  /**
+   * Anota en el historial dentro de la misma transacción o lote (`w`) que hace el cambio: o quedan los
+   * dos, o ninguno. Las reglas exigen el correo de quien está conectado y la hora del servidor.
+   */
+  const anotar = (w, { accion, tipo, objetivoId, nombre, cambios = [] }) =>
+    w.set(F.doc(F.collection(db, 'historial')), { accion, tipo, objetivoId, nombre: String(nombre ?? '').slice(0, 160), cambios: cambios.slice(0, 40), correo: quien(), cuando: F.serverTimestamp() });
+
+  /**
+   * Intenta la operación completa y, si las reglas publicadas son de una versión anterior y rechazan
+   * alguna colección nueva, la repite sin esa parte: mejor guardar con un aviso que no poder guardar.
+   * Si lo que falta es permiso de verdad, el último intento también falla y el error llega a la app.
+   */
+  async function conReglasAnteriores(modos, ejecutar) {
+    for (const [i, modo] of modos.entries()) {
+      try {
+        await ejecutar(modo);
+        if (i) console.warn('Firestore rechazó una parte: falta publicar firestore.rules.');
+        return modo;
+      } catch (e) {
+        if (e.code !== 'permission-denied' || i === modos.length - 1) throw e;
+      }
+    }
+  }
+  const MODOS = [{ llaves: true, historial: true }, { llaves: true }, {}];
+  const MODOS_SIMPLES = [{ historial: true }, {}];
 
   let aviso = ''; // motivo del último rechazo, para mostrarlo en la pantalla de acceso
 
@@ -63,7 +93,9 @@ export async function crear({ sdk } = {}) {
           console.warn('Verificación de acceso:', e.code || e);
         }
         if (!acceso) {
-          aviso = `La cuenta ${user.email} no tiene permiso para entrar. Pide que la autoricen.`;
+          aviso = user.emailVerified
+            ? `La cuenta ${user.email} no tiene permiso para entrar. Pide que la autoricen.`
+            : `Falta confirmar ${user.email}. Toca «Crear mi contraseña» y sigue el enlace que te llega al correo.`;
           await A.signOut(auth); // dispara otra vez este evento con user = null
           return;
         }
@@ -74,6 +106,32 @@ export async function crear({ sdk } = {}) {
     async iniciarSesion() {
       aviso = '';
       await A.signInWithPopup(auth, new A.GoogleAuthProvider());
+    },
+
+    async entrarConClave(correo, clave) {
+      aviso = '';
+      await A.signInWithEmailAndPassword(auth, correo, clave);
+    },
+
+    /**
+     * Primera vez o contraseña olvidada: envía un correo con un enlace para que la persona elija la suya.
+     * Si todavía no tiene cuenta, se crea con una contraseña al azar que nadie conoce; así solo quien abre
+     * ese buzón puede ponerle una, aunque otra persona escriba su correo aquí.
+     */
+    async pedirClave(correo) {
+      aviso = '';
+      auth.languageCode = 'es';
+      // En una instancia aparte: crear una cuenta deja la sesión iniciada, y eso no debe pasar en la app
+      const alta = initializeApp(firebaseConfig, `alta-${Date.now()}`);
+      const authAlta = A.initializeAuth(alta, { persistence: A.inMemoryPersistence });
+      try {
+        const azar = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        await A.createUserWithEmailAndPassword(authAlta, correo, `${azar}Aa1!`);
+        await A.signOut(authAlta);
+      } catch (e) {
+        if (e.code !== 'auth/email-already-in-use') throw e;
+      }
+      await A.sendPasswordResetEmail(auth, correo, { url: location.origin + location.pathname });
     },
 
     cerrarSesion: () => A.signOut(auth),
@@ -100,7 +158,7 @@ export async function crear({ sdk } = {}) {
       const nuevas = clavesDe(datos);
 
       // Todo en una transacción: o se guarda el jugador con sus llaves, o no se guarda nada.
-      const ejecutar = (conLlaves) =>
+      const modo = await conReglasAnteriores(MODOS, ({ llaves: conLlaves, historial }) =>
         F.runTransaction(db, async (tx) => {
           // 1) Lecturas (Firestore exige leer antes de escribir)
           const previo = id ? await tx.get(ref) : null;
@@ -146,29 +204,22 @@ export async function crear({ sdk } = {}) {
             else tx.delete(refFoto(ref.id, clave));
           }
           if (borrarAntiguas) for (const c of CLAVES_ANTIGUAS) tx.delete(refFoto(ref.id, c));
-        });
 
-      let sinLlaves = false;
-      try {
-        await ejecutar(true);
-      } catch (e) {
-        if (e.code !== 'permission-denied') throw e;
-        // Casi seguro todavía no se publicaron las reglas nuevas (colección "documentos"). En vez de
-        // dejar a todos sin poder guardar, se guarda sin las llaves; la pantalla sigue avisando de repetidos.
-        console.warn('Firestore rechazó las llaves de documentos: falta publicar firestore.rules. Se guarda sin ellas.');
-        await ejecutar(false);
-        sinLlaves = true;
-      }
-      return { id: ref.id, sinLlaves };
+          // 4) Quién lo hizo y qué cambió (guardar sin cambiar nada no se anota)
+          const cambios = compararJugador(previo?.exists() ? previo.data() : null, datos, fotos);
+          if (historial && cambios.length) anotar(tx, { accion: id ? 'editar' : 'crear', tipo: 'jugador', objetivoId: ref.id, nombre: nombreCompleto(datos), cambios });
+        }),
+      );
+      return { id: ref.id, sinLlaves: !modo.llaves, sinHistorial: !modo.historial };
     },
 
     async eliminar(id) {
       const ref = F.doc(db, 'players', id);
-      const ejecutar = (conLlaves) =>
+      await conReglasAnteriores(MODOS, ({ llaves: conLlaves, historial }) =>
         F.runTransaction(db, async (tx) => {
           const llaves = [];
+          const snap = await tx.get(ref);
           if (conLlaves) {
-            const snap = await tx.get(ref);
             const claves = snap.exists() ? clavesDe(snap.data()) : {};
             for (const tipo of TIPOS) {
               if (claves[tipo]) llaves.push({ ref: refLlave(tipo, claves[tipo]), snap: await tx.get(refLlave(tipo, claves[tipo])) });
@@ -178,38 +229,47 @@ export async function crear({ sdk } = {}) {
           for (const l of llaves) if (l.snap.exists() && l.snap.data().jugadorId === id) tx.delete(l.ref);
           for (const c of [...CLAVES_FOTO, ...CLAVES_ANTIGUAS]) tx.delete(refFoto(id, c));
           tx.delete(ref);
-        });
-      try {
-        await ejecutar(true);
-      } catch (e) {
-        if (e.code !== 'permission-denied') throw e;
-        await ejecutar(false); // reglas anteriores: se borra sin tocar las llaves
-      }
+          if (historial && snap.exists()) {
+            const p = snap.data();
+            anotar(tx, { accion: 'eliminar', tipo: 'jugador', objetivoId: id, nombre: nombreCompleto(p), cambios: compararJugador(p, null) });
+          }
+        }),
+      );
     },
 
-    /* ---------- Equipos: nombre, colores y diseño de camiseta ---------- */
+    /* ---------- Equipos: nombre y colores ---------- */
 
     escucharEquipos(cb, cbError) {
       return F.onSnapshot(F.collection(db, 'equipos'), (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), cbError);
     },
 
     /** Guarda el equipo y, si cambió de nombre, lo actualiza en sus jugadores (jugadoresIds). */
-    async guardarEquipo({ id, nombre, color1, color2, patron, jugadoresIds = [] }) {
+    async guardarEquipo({ id, nombre, color1, color2, patron, jugadoresIds = [], antes = null }) {
       const ref = id ? F.doc(db, 'equipos', id) : F.doc(F.collection(db, 'equipos'));
-      const pendientes = [...jugadoresIds];
-      let primero = true;
-      do {
-        const lote = F.writeBatch(db); // Firestore admite 500 escrituras por lote
-        if (primero) lote.set(ref, { nombre, color1, color2, patron, actualizadoEn: F.serverTimestamp() });
-        primero = false;
-        for (const j of pendientes.splice(0, 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre });
+      const cambios = compararEquipo(antes, { nombre, color1, color2 }, jugadoresIds.length);
+      // Firestore admite 500 escrituras por lote
+      await conReglasAnteriores(MODOS_SIMPLES, async ({ historial }) => {
+        const lote = F.writeBatch(db);
+        lote.set(ref, { nombre, color1, color2, patron, actualizadoEn: F.serverTimestamp() });
+        for (const j of jugadoresIds.slice(0, 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre });
+        if (historial && cambios.length) anotar(lote, { accion: antes ? 'editar' : 'crear', tipo: 'equipo', objetivoId: ref.id, nombre, cambios });
         await lote.commit();
-      } while (pendientes.length);
+      });
+      for (let i = 400; i < jugadoresIds.length; i += 400) {
+        const lote = F.writeBatch(db);
+        for (const j of jugadoresIds.slice(i, i + 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre });
+        await lote.commit();
+      }
       return ref.id;
     },
 
-    async eliminarEquipo(id) {
-      await F.deleteDoc(F.doc(db, 'equipos', id));
+    async eliminarEquipo(id, nombre = '') {
+      await conReglasAnteriores(MODOS_SIMPLES, async ({ historial }) => {
+        const lote = F.writeBatch(db);
+        lote.delete(F.doc(db, 'equipos', id));
+        if (historial) anotar(lote, { accion: 'eliminar', tipo: 'equipo', objetivoId: id, nombre });
+        await lote.commit();
+      });
     },
 
     /* ---------- Usuarios autorizados (solo administradores; lo exigen las reglas) ---------- */
@@ -226,15 +286,47 @@ export async function crear({ sdk } = {}) {
     },
 
     async crearUsuario({ email, nombre, admin, por }) {
-      await F.setDoc(F.doc(db, 'allowed', email), { nombre, admin: !!admin, agregadoPor: por, agregadoEn: F.serverTimestamp() });
+      await conReglasAnteriores(MODOS_SIMPLES, async ({ historial }) => {
+        const lote = F.writeBatch(db);
+        lote.set(F.doc(db, 'allowed', email), { nombre, admin: !!admin, agregadoPor: por, agregadoEn: F.serverTimestamp() });
+        if (historial) anotar(lote, { accion: 'crear', tipo: 'usuario', objetivoId: email, nombre: email, cambios: [{ campo: 'Rol', antes: '', despues: rol(admin) }] });
+        await lote.commit();
+      });
     },
 
-    async actualizarUsuario(email, cambios) {
-      await F.updateDoc(F.doc(db, 'allowed', email), cambios);
+    async cambiarRol(email, admin) {
+      await conReglasAnteriores(MODOS_SIMPLES, async ({ historial }) => {
+        const lote = F.writeBatch(db);
+        lote.update(F.doc(db, 'allowed', email), { admin });
+        if (historial) anotar(lote, { accion: 'editar', tipo: 'usuario', objetivoId: email, nombre: email, cambios: [{ campo: 'Rol', antes: rol(!admin), despues: rol(admin) }] });
+        await lote.commit();
+      });
     },
 
-    async quitarUsuario(email) {
-      await F.deleteDoc(F.doc(db, 'allowed', email));
+    async quitarUsuario(email, admin = false) {
+      await conReglasAnteriores(MODOS_SIMPLES, async ({ historial }) => {
+        const lote = F.writeBatch(db);
+        lote.delete(F.doc(db, 'allowed', email));
+        if (historial) anotar(lote, { accion: 'eliminar', tipo: 'usuario', objetivoId: email, nombre: email, cambios: [{ campo: 'Rol', antes: rol(admin), despues: '' }] });
+        await lote.commit();
+      });
+    },
+
+    /**
+     * Historial, de lo más nuevo a lo más viejo. Con `objetivoId`, solo lo de ese jugador.
+     * @returns {Promise<{asientos: object[], cursor: object|null}>} cursor: se pasa como `desde` para ver más
+     */
+    async leerHistorial({ objetivoId, desde = null } = {}) {
+      const col = F.collection(db, 'historial');
+      const TANDA = 40;
+      const snap = await F.getDocs(
+        objetivoId
+          ? F.query(col, F.where('objetivoId', '==', objetivoId), F.limit(300)) // se ordena aquí: así no hace falta crear un índice
+          : F.query(col, F.orderBy('cuando', 'desc'), ...(desde ? [F.startAfter(desde)] : []), F.limit(TANDA)),
+      );
+      const asientos = snap.docs.map((d) => ({ id: d.id, ...d.data(), cuando: d.data().cuando?.toDate?.() ?? null }));
+      if (objetivoId) asientos.sort((a, b) => (b.cuando ?? 0) - (a.cuando ?? 0));
+      return { asientos, cursor: !objetivoId && snap.docs.length === TANDA ? snap.docs.at(-1) : null };
     },
 
     /** @returns {Promise<Record<string,string>>} clave -> dataURL (solo las que existen) */

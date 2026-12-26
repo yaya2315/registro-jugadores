@@ -21,14 +21,13 @@ const F = {
   serverTimestamp: () => 'ts',
   writeBatch: () => {
     const ops = [];
-    return { set: (r, d) => ops.push(() => datos.set(r.ruta, { ...d })), update: (r, d) => ops.push(() => datos.set(r.ruta, { ...datos.get(r.ruta), ...d })), commit: async () => { lotes.push(ops.length); ops.forEach((o) => o()); } };
+    return { set: (r, d) => ops.push(() => datos.set(r.ruta, { ...d })), update: (r, d) => ops.push(() => datos.set(r.ruta, { ...datos.get(r.ruta), ...d })), delete: (r) => ops.push(() => datos.delete(r.ruta)), commit: async () => { lotes.push(ops.length); ops.forEach((o) => o()); } };
   },
-  deleteDoc: async (r) => { datos.delete(r.ruta); },
 };
 const api = await crear({ sdk: { app: { initializeApp: () => ({}) }, auth: { getAuth: () => ({}) }, firestore: F } });
 const id = await api.guardarEquipo({ nombre: 'Aguilas', color1: '#111111', color2: '#ffffff', patron: 'liso' });
 assert.equal(datos.get(`equipos/${id}`).nombre, 'Aguilas');
-assert.deepEqual(lotes, [1]);
+assert.deepEqual(lotes, [2]); // el equipo y su registro en el historial
 
 const ids = Array.from({ length: 950 }, (_, i) => `j${i}`);
 for (const j of ids) datos.set(`players/${j}`, { nombres: j, equipo: 'Aguilas', dui: 'intacto' });

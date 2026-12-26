@@ -94,7 +94,7 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
   async function eliminar(e) {
     if (!confirm(`¿Eliminar el equipo ${e.nombre}?`)) return;
     try {
-      await api.eliminarEquipo(e.id);
+      await api.eliminarEquipo(e.id, e.nombre);
       toast('Equipo eliminado.');
     } catch (err) {
       console.error(err);
@@ -151,7 +151,7 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
     guardando = true;
     $('#eq-guardar').disabled = true;
     try {
-      await api.guardarEquipo({ id: editando?.id, ...datos, jugadoresIds });
+      await api.guardarEquipo({ id: editando?.id, ...datos, jugadoresIds, antes: editando });
       dlgEditor.close();
       toast('Equipo guardado.');
       alGuardar?.(datos.nombre);

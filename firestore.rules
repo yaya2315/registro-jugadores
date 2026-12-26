@@ -1,10 +1,10 @@
 rules_version = '2';
 
 // Dos niveles de acceso:
-//   - Usuario: su correo (de Google, verificado) existe como documento en "allowed".
+//   - Usuario: su correo (confirmado, con contraseña propia o con Google) existe como documento en "allowed".
 //              Puede ver, crear, editar y borrar jugadores.
 //   - Administrador: además tiene el campo  admin = true  en su documento de "allowed".
-//              Puede agregar y quitar usuarios y hacer o quitar administradores.
+//              Puede agregar y quitar usuarios, hacer o quitar administradores y leer el historial.
 //
 // Un administrador no puede quitarse a sí mismo el acceso ni el rol, así que siempre queda
 // al menos uno. El primer administrador se crea desde la consola de Firebase
@@ -73,6 +73,22 @@ service cloud.firestore {
         && request.resource.data.color2 is string
         && request.resource.data.color2.matches('^#[0-9a-fA-F]{6}$')
         && request.resource.data.patron in ['liso', 'rayas', 'franjas', 'mitades', 'banda', 'mangas'];
+    }
+
+    // Historial: quién hizo qué, cuándo y qué cambió. Se puede agregar, pero nunca cambiar ni borrar.
+    // El correo tiene que ser el de quien está conectado y la hora, la del servidor: no se pueden inventar.
+    match /historial/{registro} {
+      allow read: if esAdmin();
+      allow create: if esAutorizado()
+        && request.resource.data.keys().hasOnly(['accion', 'tipo', 'objetivoId', 'nombre', 'cambios', 'correo', 'cuando'])
+        && request.resource.data.correo == correoActual()
+        && request.resource.data.cuando == request.time
+        && request.resource.data.accion in ['crear', 'editar', 'eliminar']
+        && request.resource.data.tipo in ['jugador', 'equipo', 'usuario']
+        && (request.resource.data.tipo != 'usuario' || esAdmin())
+        && request.resource.data.objetivoId is string
+        && request.resource.data.nombre is string
+        && request.resource.data.cambios is list;
     }
 
     match /players/{playerId} {
