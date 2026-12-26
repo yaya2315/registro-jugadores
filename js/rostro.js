@@ -97,7 +97,7 @@ function inclinacion(puntos, { width, height }) {
   return Math.atan2((puntos[1].y - puntos[0].y) * height, (puntos[1].x - puntos[0].x) * width);
 }
 
-function detectarRostros(det, canvas) {
+async function detectarRostros(det, canvas) {
   const W = canvas.width, H = canvas.height;
   const encontrados = [];
   const tmp = document.createElement('canvas');
@@ -105,6 +105,7 @@ function detectarRostros(det, canvas) {
     tmp.width = Math.round(z.w);
     tmp.height = Math.round(z.h);
     tmp.getContext('2d').drawImage(canvas, z.x, z.y, z.w, z.h, 0, 0, tmp.width, tmp.height);
+    await new Promise((r) => setTimeout(r)); // deja respirar a la pantalla: si no, el teléfono no responde a los toques
     const { detections } = det.detect(tmp);
     for (const d of detections) {
       const b = d.boundingBox;
@@ -219,7 +220,7 @@ function aData(canvas) {
 export async function buscarRostro(canvas) {
   const det = await obtenerDetector();
   const W = canvas.width, H = canvas.height;
-  const validos = detectarRostros(det, canvas).filter((r) => r.w >= W * 0.03 && r.puntaje >= 0.6);
+  const validos = (await detectarRostros(det, canvas)).filter((r) => r.w >= W * 0.03 && r.puntaje >= 0.6);
   if (!validos.length) return null;
   // Manda la confianza del modelo (un cuadro grande pero dudoso, como el traje o el escudo de la tarjeta,
   // no debe ganarle a una cara segura). Entre los casi igual de seguros, el más grande es el principal:

@@ -1,7 +1,7 @@
 // Service worker: permite instalar la app y abrir la "carcasa" aunque no haya señal.
 // Los datos (Firestore) y el login (Google) siempre van directo a la red: no se guardan aquí.
 
-const VERSION = 'v12';
+const VERSION = 'v13';
 const CACHE = `jugadores-${VERSION}`;
 const CARCASA = [
   './',
@@ -37,7 +37,7 @@ const CARCASA = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CARCASA)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CARCASA.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -48,7 +48,8 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Red primero (así las actualizaciones llegan de inmediato); si no hay red, lo guardado.
+// Red primero; si no hay red, lo guardado. 'no-cache' pregunta siempre al servidor si el archivo cambió: sin eso,
+// el navegador reutiliza hasta 10 minutos lo que ya tenía y se mezclan archivos de dos versiones.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -56,7 +57,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return; // Firebase, Google, CDN: no se tocan
 
   e.respondWith(
-    fetch(req)
+    fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const copia = res.clone();

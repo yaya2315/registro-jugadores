@@ -13,9 +13,23 @@ const esIOS = () =>
 
 let promptDiferido = null;
 
+/** Versión publicada. Es la misma de sw.js; se muestra al pie para saber si el teléfono ya se actualizó. */
+export const VERSION = 13;
+
 if ('serviceWorker' in navigator) {
+  // Cuando entra una versión nueva se recarga sola, pero nunca con una ventana abierta: se espera a que la cierren
+  const habia = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!habia) return; // primera visita: no hay nada viejo que cambiar
+    const intentar = () => { if (document.querySelector('dialog[open]')) setTimeout(intentar, 1500); else location.reload(); };
+    intentar();
+  });
+
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker:', e));
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      // La app instalada puede pasar días abierta en segundo plano: al volver a ella se busca si hay versión nueva
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch((e) => console.warn('Service worker:', e));
   });
 }
 

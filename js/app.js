@@ -1,4 +1,4 @@
-import './instalar.js';
+import { VERSION } from './instalar.js';
 import { CONFIGURADO } from './firebase-config.js';
 import { procesarFoto, cargarCanvas, comprimir, recorteCentrado } from './images.js';
 import { girar, leerDocumento } from './lectura.js';
@@ -281,32 +281,65 @@ async function iniciar() {
 
   const dlgDetalle = $('#dlg-detalle');
   const dlgImg = $('#dlg-img');
+  $('#version').textContent = `Versión ${VERSION}`;
   let detalleId = null;
 
   function abrirVisor(src, alt) {
     const img = el('img', { src, alt });
-    img.addEventListener('click', (ev) => acercar(!dlgImg.classList.contains('acercada'), ev));
     $('.visor-marco', dlgImg).replaceChildren(img);
-    acercar(false);
+    escala = 1;
+    acercar(1);
     dlgImg.showModal();
   }
 
-  /** Acerca la foto del visor en el punto que se tocó (o en el centro); acercada se mueve con el dedo. */
-  function acercar(si, ev = null) {
+  let escala = 1;
+  const ESCALA_MAX = 6;
+
+  /** Acerca o aleja la foto del visor dejando quieto el punto indicado (o el centro). Acercada, se mueve con el dedo. */
+  function acercar(nueva, punto = null) {
     const marco = $('.visor-marco', dlgImg);
     const img = $('img', marco);
-    const caja = img.getBoundingClientRect();
-    const fx = ev && caja.width ? (ev.clientX - caja.left) / caja.width : 0.5;
-    const fy = ev && caja.height ? (ev.clientY - caja.top) / caja.height : 0.5;
-    dlgImg.classList.toggle('acercada', si);
-    $('#img-zoom').textContent = si ? 'Alejar' : 'Acercar';
-    if (si) marco.scrollTo(fx * img.offsetWidth - marco.clientWidth / 2, fy * img.offsetHeight - marco.clientHeight / 2);
+    const e = Math.min(ESCALA_MAX, Math.max(1, nueva));
+    const antes = img.getBoundingClientRect();
+    const m = marco.getBoundingClientRect();
+    const x = punto?.clientX ?? m.left + m.width / 2;
+    const y = punto?.clientY ?? m.top + m.height / 2;
+    const base = antes.width / escala;
+    dlgImg.classList.toggle('acercada', e > 1);
+    img.style.width = e > 1 ? `${base * e}px` : '';
+    $('#img-zoom').textContent = e > 1 ? 'Alejar' : 'Acercar';
+    if (e > 1 && antes.width) {
+      const ahora = img.getBoundingClientRect();
+      marco.scrollLeft += ahora.left + ((x - antes.left) / antes.width) * ahora.width - x;
+      marco.scrollTop += ahora.top + ((y - antes.top) / antes.height) * ahora.height - y;
+    }
+    escala = e;
   }
-  $('#img-zoom').addEventListener('click', () => acercar(!dlgImg.classList.contains('acercada')));
+  $('#img-zoom').addEventListener('click', () => acercar(escala > 1 ? 1 : 2.8));
+  {
+    const marco = $('.visor-marco', dlgImg);
+    let pellizco = null; // dos dedos: distancia y escala al empezar
+    let ultimo = 0;
+    const separacion = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    marco.addEventListener('touchstart', (ev) => {
+      if (ev.touches.length === 2) pellizco = { d: separacion(ev.touches), escala };
+    }, { passive: true });
+    marco.addEventListener('touchmove', (ev) => {
+      if (!pellizco || ev.touches.length !== 2) return;
+      ev.preventDefault();
+      const [a, b] = ev.touches;
+      acercar((pellizco.escala * separacion(ev.touches)) / pellizco.d, { clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 });
+    }, { passive: false });
+    marco.addEventListener('touchend', () => { if (pellizco) ultimo = Date.now(); pellizco = null; });
+    marco.addEventListener('click', (ev) => {
+      if (ev.target.tagName !== 'IMG' || Date.now() - ultimo < 400) return; // soltar los dedos no es un toque
+      acercar(escala > 1 ? 1 : 2.8, ev);
+    });
+  }
 
   /** Foto del formulario que se amplía al tocarla. */
   const fotoAmpliable = (src, alt) =>
-    el('button', { type: 'button', class: 'foto-ver', 'aria-label': `Ampliar: ${alt}`, onclick: () => abrirVisor(src, alt) }, el('img', { src, alt }));
+    el('button', { type: 'button', class: 'foto-ver', 'aria-label': `Ampliar: ${alt}`, onclick: () => abrirVisor(src, alt) }, el('img', { src, alt }), el('span', { class: 'foto-ampliar', 'aria-hidden': 'true', text: 'Ampliar' }));
 
   dlgImg.addEventListener('click', (ev) => { if (ev.target === dlgImg) dlgImg.close(); });
 
