@@ -1,7 +1,7 @@
 // Carnets de jugador: diseño, hojas para recortar (PDF e impresión) y su pantalla.
 //
-// Cada carnet mide 54 x 85.6 mm (tamaño de tarjeta). En una hoja caben 9, pegados unos a otros para
-// que un solo corte separe dos. Cada equipo empieza siempre en una hoja nueva: nunca se mezclan.
+// Cada carnet mide 14 x 7 cm, en horizontal. Van uno debajo de otro, pegados, para que un solo corte
+// separe dos: 3 por hoja carta, 4 en A4 u oficio. Cada equipo empieza siempre en una hoja nueva.
 
 import { $, el, claveEquipo, fechaLegible, nombreCompleto } from './util.js';
 import { dibujarJugador, equipoSeguro, esRecorte, SIN_EQUIPO } from './camiseta.js';
@@ -9,14 +9,17 @@ import { crearPdf } from './pdf.js';
 import { descargar } from './respaldo.js';
 import { normalizar } from './parser.js';
 
-export const ANCHO = 54;
-export const ALTO = 85.6;
-const COLUMNAS = 3;
-const FILAS = 3;
-export const POR_HOJA = COLUMNAS * FILAS;
-export const PAPELES = { carta: { ancho: 215.9, alto: 279.4, css: 'letter' }, a4: { ancho: 210, alto: 297, css: 'A4' } };
+export const ANCHO = 140;
+export const ALTO = 70;
+export const PAPELES = {
+  carta: { ancho: 215.9, alto: 279.4, css: 'letter portrait' },
+  oficio: { ancho: 215.9, alto: 330.2, css: '215.9mm 330.2mm' },
+  a4: { ancho: 210, alto: 297, css: 'A4 portrait' },
+};
+const MARGEN = 6; // lo que una impresora común no alcanza a imprimir en el borde
+export const porHoja = (papel) => Math.floor((PAPELES[papel].alto - 2 * MARGEN) / ALTO);
 
-const PX = 340 / 25.4; // 340 puntos por pulgada: nítido al imprimir
+const PX = 300 / 25.4; // 300 puntos por pulgada: nítido al imprimir
 const LETRA = '"Barlow Condensed", "Arial Narrow", Impact, sans-serif';
 const TINTA = '#10150e';
 
@@ -39,17 +42,14 @@ export function agruparPorEquipo(jugadores) {
 /** Posición de cada carnet y líneas de corte de una hoja con `cantidad` carnets (en mm). */
 export function plantilla(papel, cantidad) {
   const { ancho, alto } = PAPELES[papel];
-  const x0 = (ancho - COLUMNAS * ANCHO) / 2;
-  const y0 = (alto - FILAS * ALTO) / 2;
-  const cajas = Array.from({ length: cantidad }, (_, i) => ({ x: x0 + (i % COLUMNAS) * ANCHO, y: y0 + Math.floor(i / COLUMNAS) * ALTO }));
-  const cols = Math.min(cantidad, COLUMNAS);
-  const filas = Math.ceil(cantidad / COLUMNAS);
-  const xf = x0 + cols * ANCHO;
-  const yf = y0 + filas * ALTO;
+  const x0 = (ancho - ANCHO) / 2;
+  const y0 = (alto - porHoja(papel) * ALTO) / 2;
+  const cajas = Array.from({ length: cantidad }, (_, i) => ({ x: x0, y: y0 + i * ALTO }));
+  const xf = x0 + ANCHO;
+  const yf = y0 + cantidad * ALTO;
   const G = 4; // las líneas sobresalen 4 mm para guiar la regla o la guillotina
-  const lineas = [];
-  for (let c = 0; c <= cols; c++) lineas.push([x0 + c * ANCHO, y0 - G, x0 + c * ANCHO, yf + G]);
-  for (let f = 0; f <= filas; f++) lineas.push([x0 - G, y0 + f * ALTO, xf + G, y0 + f * ALTO]);
+  const lineas = [[x0, y0 - G, x0, yf + G], [xf, y0 - G, xf, yf + G]];
+  for (let f = 0; f <= cantidad; f++) lineas.push([x0 - G, y0 + f * ALTO, xf + G, y0 + f * ALTO]);
   return { ancho, alto, x0, y0, cajas, lineas };
 }
 
@@ -80,66 +80,70 @@ export async function dibujarCarnet(p, equipo, { liga = '', temporada = '' } = {
   const ctx = c.getContext('2d');
   ctx.scale(c.width / ANCHO, c.height / ALTO); // desde aquí, todo en milímetros
   ctx.textBaseline = 'alphabetic';
-  const M = 4; // margen
+  const FOTO = 52; // ancho de la zona de la foto
+  const X = FOTO + 8; // donde empieza el texto
+  const MAX = ANCHO - X - 6;
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, ANCHO, ALTO);
 
-  // Zona de la foto: gris piedra con las líneas de la cancha
-  ctx.fillStyle = '#dfe2d8';
-  ctx.fillRect(0, 13, ANCHO, 39);
+  // Izquierda: la foto a toda la altura, sobre gris piedra con las líneas de la cancha
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 13, ANCHO, 39);
+  ctx.rect(0, 0, FOTO, ALTO);
   ctx.clip();
+  ctx.fillStyle = '#dfe2d8';
+  ctx.fillRect(0, 0, FOTO, ALTO);
   ctx.strokeStyle = '#c9cdc0';
-  ctx.lineWidth = 0.45;
+  ctx.lineWidth = 0.6;
   ctx.beginPath();
-  ctx.moveTo(0, 36);
-  ctx.lineTo(ANCHO, 36);
-  ctx.moveTo(ANCHO / 2 + 18, 36);
-  ctx.arc(ANCHO / 2, 36, 18, 0, Math.PI * 2);
+  ctx.moveTo(0, 40);
+  ctx.lineTo(FOTO, 40);
+  ctx.moveTo(FOTO / 2 + 23, 40);
+  ctx.arc(FOTO / 2, 40, 23, 0, Math.PI * 2);
   ctx.stroke();
-  const alto = 40.5;
   if (p.foto && !esRecorte(p.foto)) {
-    // Foto antigua, con su fondo: se pone tal cual, centrada
+    // Foto antigua, con su fondo: llena la zona sin deformarse
     const img = new Image();
     img.src = p.foto;
     await img.decode();
-    const h = 39, w = Math.min(ANCHO, (h * img.naturalWidth) / img.naturalHeight);
-    ctx.drawImage(img, (ANCHO - w) / 2, 13, w, h);
+    const k = Math.max(FOTO / img.naturalWidth, ALTO / img.naturalHeight);
+    ctx.drawImage(img, (FOTO - img.naturalWidth * k) / 2, (ALTO - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
   } else {
-    await dibujarJugador(ctx, p, equipo, (ANCHO - (alto * 3) / 4) / 2, 52 - alto, (alto * 3) / 4);
+    const alto = 67;
+    await dibujarJugador(ctx, p, equipo, (FOTO - (alto * 3) / 4) / 2, ALTO - alto, (alto * 3) / 4);
   }
   ctx.restore();
 
-  // Cabecera: liga y equipo, con los colores del equipo debajo
+  // Derecha, arriba: liga y equipo
   ctx.fillStyle = TINTA;
-  ctx.fillRect(0, 0, ANCHO, 11.6);
-  escribir(ctx, (liga || 'Carnet de jugador').toUpperCase(), M, 4.3, { alto: 2.5, peso: 600, color: '#c4cbb8', max: ANCHO - 2 * M, espacio: 0.18 });
-  escribir(ctx, (p.equipo || 'Sin equipo').toUpperCase(), M, 9.4, { alto: 5.4, peso: 800, color: '#ffffff', max: ANCHO - 2 * M });
+  ctx.fillRect(FOTO, 0, ANCHO - FOTO, 19);
+  escribir(ctx, (liga || 'Carnet de jugador').toUpperCase(), X, 6.8, { alto: 3.5, peso: 600, color: '#c4cbb8', max: MAX, espacio: 0.25 });
+  escribir(ctx, (p.equipo || 'Sin equipo').toUpperCase(), X, 15, { alto: 9, peso: 800, color: '#ffffff', max: MAX });
+
+  // Franja con los colores del equipo, entre la foto y los datos
   ctx.fillStyle = e.color1;
-  ctx.fillRect(0, 11.6, ANCHO * 0.7, 1.4);
+  ctx.fillRect(FOTO, 0, 1.8, ALTO);
   ctx.fillStyle = e.color2;
-  ctx.fillRect(ANCHO * 0.7, 11.6, ANCHO * 0.3, 1.4);
+  ctx.fillRect(FOTO + 1.8, 0, 1.2, ALTO);
 
   // Nombre
-  escribir(ctx, (p.apellidos || p.nombres || '').toUpperCase(), M, 58, { alto: 6, peso: 800, max: ANCHO - 2 * M });
-  if (p.apellidos) escribir(ctx, p.nombres || '', M, 62.2, { alto: 4, peso: 500, max: ANCHO - 2 * M });
+  escribir(ctx, (p.apellidos || p.nombres || '').toUpperCase(), X, 30.4, { alto: 10.4, peso: 800, max: MAX });
+  if (p.apellidos) escribir(ctx, p.nombres || '', X, 37.6, { alto: 6.6, peso: 500, max: MAX });
   ctx.fillStyle = TINTA;
-  ctx.fillRect(M, 64.3, ANCHO - 2 * M, 0.25);
+  ctx.fillRect(X, 41.2, MAX, 0.35);
 
-  // Datos registrados, en dos columnas; lo que falta no ocupa espacio
+  // Datos registrados, en tres columnas; lo que falta no ocupa espacio
   const datos = [
-    ['DUI', p.dui], ['Carnet', p.carnet],
-    ['Nacimiento', fechaLegible(p.fechaNacimiento)], ['Posición', p.posicion],
-    ['Camiseta', p.camiseta ? `N.º ${p.camiseta}` : ''], ['Temporada', temporada],
+    ['DUI', p.dui], ['Carnet', p.carnet], ['Nacimiento', fechaLegible(p.fechaNacimiento)],
+    ['Posición', p.posicion], ['Camiseta', p.camiseta ? `N.º ${p.camiseta}` : ''], ['Temporada', temporada],
   ].filter(([, v]) => v);
+  const paso = MAX / 3;
   datos.forEach(([titulo, valor], i) => {
-    const x = i % 2 ? 29 : M;
-    const y = 67.6 + Math.floor(i / 2) * 6.1;
-    escribir(ctx, titulo.toUpperCase(), x, y, { alto: 2.1, peso: 600, color: '#5d6456', max: 21, espacio: 0.1 });
-    escribir(ctx, valor, x, y + 3.2, { alto: 3.7, peso: 700, max: 21 });
+    const x = X + (i % 3) * paso;
+    const y = 47.2 + Math.floor(i / 3) * 12;
+    escribir(ctx, titulo.toUpperCase(), x, y, { alto: 3.1, peso: 600, color: '#5d6456', max: paso - 3.5, espacio: 0.15 });
+    escribir(ctx, valor, x, y + 5.3, { alto: 5.8, peso: 700, max: paso - 3.5 });
   });
   return c;
 }
@@ -155,11 +159,12 @@ async function crearHojas(grupos, equipoDe, opciones, progreso) {
   const total = grupos.reduce((t, g) => t + g.jugadores.length, 0);
   let hechos = 0;
   const hojas = [];
+  const n = porHoja(opciones.papel);
   for (const g of grupos) {
-    const cuantas = Math.ceil(g.jugadores.length / POR_HOJA);
+    const cuantas = Math.ceil(g.jugadores.length / n);
     for (let h = 0; h < cuantas; h++) {
       const carnets = [];
-      for (const p of g.jugadores.slice(h * POR_HOJA, (h + 1) * POR_HOJA)) {
+      for (const p of g.jugadores.slice(h * n, (h + 1) * n)) {
         const canvas = await dibujarCarnet(p, equipoDe(p.equipo), opciones);
         carnets.push({ blob: await aBlob(canvas, 'image/jpeg', 0.92), px: canvas.width, py: canvas.height });
         canvas.width = 0; // libera la memoria enseguida (importa en teléfonos)
@@ -172,7 +177,7 @@ async function crearHojas(grupos, equipoDe, opciones, progreso) {
 }
 
 const rotulo = (h) => `${h.grupo}  ·  hoja ${h.numero} de ${h.total}`;
-const AVISO = 'Imprimir al 100 % (tamaño real) y recortar por las líneas';
+const AVISO = 'Imprimir al 100 %';
 
 async function hojasAPdf(hojas, papel, titulo) {
   const paginas = [];
@@ -182,7 +187,7 @@ async function hojasAPdf(hojas, papel, titulo) {
     for (const [i, c] of h.carnets.entries()) {
       imagenes.push({ jpeg: new Uint8Array(await c.blob.arrayBuffer()), px: c.px, py: c.py, ...pl.cajas[i], w: ANCHO, h: ALTO });
     }
-    paginas.push({ ancho: pl.ancho, alto: pl.alto, imagenes, lineas: pl.lineas, textos: [{ x: pl.x0, y: 6, pt: 8, texto: rotulo(h) }, { x: pl.x0 + 92, y: 6, pt: 7, texto: AVISO }] });
+    paginas.push({ ancho: pl.ancho, alto: pl.alto, imagenes, lineas: pl.lineas, textos: [{ x: pl.x0 + 2, y: pl.y0 - 2.5, pt: 8, texto: rotulo(h) }, { x: pl.x0 + 117, y: pl.y0 - 2.5, pt: 7, texto: AVISO }] });
   }
   return crearPdf(paginas, titulo);
 }
@@ -209,13 +214,13 @@ async function imprimirHojas(hojas, papel) {
           return el('img', { src: urls.at(-1), alt: '', style: `left:${pl.cajas[i].x}mm;top:${pl.cajas[i].y}mm;width:${ANCHO}mm;height:${ALTO}mm` });
         }),
         svg,
-        el('p', { style: `left:${pl.x0}mm`, text: `${rotulo(h)}     ${AVISO}` }),
+        el('p', { style: `left:${pl.x0 + 2}mm;top:${pl.y0 - 5.8}mm;width:${ANCHO - 4}mm` }, el('span', { text: rotulo(h) }), el('span', { text: AVISO })),
       );
     }),
   );
   await Promise.all([...hoja.querySelectorAll('img')].map((i) => i.decode()));
   // Solo mientras se imprimen carnets: hoja sin márgenes y del papel elegido
-  const estilo = el('style', { text: `@media print { @page { size: ${PAPELES[papel].css} portrait; margin: 0; } }` });
+  const estilo = el('style', { text: `@media print { @page { size: ${PAPELES[papel].css}; margin: 0; } }` });
   document.head.append(estilo);
   window.addEventListener('afterprint', () => { hoja.replaceChildren(); estilo.remove(); urls.forEach((u) => URL.revokeObjectURL(u)); }, { once: true });
   window.print();
@@ -272,7 +277,9 @@ export function iniciarCarnets({ getJugadores, equipoDe, toast }) {
   function pintar() {
     const grupos = agruparPorEquipo(getJugadores());
     const total = grupos.reduce((t, g) => t + g.jugadores.length, 0);
-    const hojas = grupos.reduce((t, g) => t + Math.ceil(g.jugadores.length / POR_HOJA), 0);
+    const n = porHoja(opciones().papel);
+    const hojas = grupos.reduce((t, g) => t + Math.ceil(g.jugadores.length / n), 0);
+    $('#ca-ayuda').textContent = `Cada carnet mide 14 × 7 cm y caben ${n} en esta hoja. Imprime al 100 % y recorta por las líneas.`;
     $('#ca-total').textContent = total ? `${plural(total, 'jugador', 'jugadores')} · ${plural(hojas, 'hoja', 'hojas')}, cada equipo en hojas aparte` : 'Todavía no hay jugadores registrados.';
     for (const id of ['#ca-todos-pdf', '#ca-todos-imprimir']) $(id).disabled = !total;
     $('#ca-equipos').replaceChildren(
@@ -281,13 +288,14 @@ export function iniciarCarnets({ getJugadores, equipoDe, toast }) {
         return el(
           'li',
           { class: 'ca-equipo' },
-          el('div', {}, el('strong', { text: g.nombre }), el('span', { text: `${plural(g.jugadores.length, 'carnet', 'carnets')} · ${plural(Math.ceil(g.jugadores.length / POR_HOJA), 'hoja', 'hojas')}${sinFoto ? ` · ${sinFoto} sin foto` : ''}` })),
+          el('div', {}, el('strong', { text: g.nombre }), el('span', { text: `${plural(g.jugadores.length, 'carnet', 'carnets')} · ${plural(Math.ceil(g.jugadores.length / n), 'hoja', 'hojas')}${sinFoto ? ` · ${sinFoto} sin foto` : ''}` })),
           el('button', { type: 'button', class: 'btn secundario peq', text: 'Descargar PDF', 'aria-label': `Descargar PDF de ${g.nombre}`, onclick: () => producir('pdf', [g], g.nombre, $('#ca-estado')) }),
           el('button', { type: 'button', class: 'btn secundario peq', text: 'Imprimir', 'aria-label': `Imprimir ${g.nombre}`, onclick: () => producir('imprimir', [g], g.nombre, $('#ca-estado')) }),
         );
       }),
     );
   }
+  campos.papel.addEventListener('change', pintar); // cambia cuántos caben por hoja
   $('#btn-carnets').addEventListener('click', () => { $('#ca-estado').hidden = true; pintar(); dlg.showModal(); });
   $('#ca-todos-pdf').addEventListener('click', () => producir('pdf', agruparPorEquipo(getJugadores()), 'todos los equipos', $('#ca-estado')));
   $('#ca-todos-imprimir').addEventListener('click', () => producir('imprimir', agruparPorEquipo(getJugadores()), 'todos los equipos', $('#ca-estado')));

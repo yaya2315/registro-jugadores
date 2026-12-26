@@ -1,6 +1,6 @@
 // Carnets: orden por equipo, hojas para recortar y estructura del PDF.
 import assert from 'node:assert/strict';
-import { agruparPorEquipo, plantilla, ANCHO, ALTO, POR_HOJA, PAPELES } from '../js/carnets.js';
+import { agruparPorEquipo, plantilla, ANCHO, ALTO, porHoja, PAPELES } from '../js/carnets.js';
 import { crearPdf } from '../js/pdf.js';
 
 // Equipos separados aunque el nombre venga escrito distinto; "Sin equipo" al final; orden por apellido
@@ -13,20 +13,19 @@ assert.deepEqual(g.map((x) => x.nombre), ['Águilas FC', 'Tigres', 'Sin equipo']
 assert.deepEqual(g[0].jugadores.map((p) => p.apellidos), ['Álvarez', 'Mena', 'Ñurinda']);
 assert.equal(g.reduce((t, x) => t + x.jugadores.length, 0), js.length);
 
-// Los 9 carnets caben en carta y A4, sin encimarse y con margen para la impresora
+// Medida pedida, y los que caben por hoja, sin encimarse y con margen para la impresora
+assert.deepEqual([ANCHO, ALTO], [140, 70]);
+assert.deepEqual(Object.fromEntries(Object.keys(PAPELES).map((p) => [p, porHoja(p)])), { carta: 3, oficio: 4, a4: 4 });
 for (const papel of Object.keys(PAPELES)) {
-  const p = plantilla(papel, POR_HOJA);
-  assert.equal(p.cajas.length, 9);
-  for (const c of p.cajas) {
+  const n = porHoja(papel);
+  const p = plantilla(papel, n);
+  assert.equal(p.cajas.length, n);
+  p.cajas.forEach((c, i) => {
     assert.ok(c.x >= 6 && c.y >= 6 && c.x + ANCHO <= p.ancho - 6 && c.y + ALTO <= p.alto - 6, papel);
-  }
-  for (let i = 0; i < 9; i++) for (let j = i + 1; j < 9; j++) {
-    const [a, b] = [p.cajas[i], p.cajas[j]];
-    assert.ok(Math.abs(a.x - b.x) >= ANCHO - 1e-6 || Math.abs(a.y - b.y) >= ALTO - 1e-6);
-  }
-  assert.equal(p.lineas.length, 8); // 4 cortes verticales y 4 horizontales
+    if (i) assert.ok(Math.abs(c.y - p.cajas[i - 1].y - ALTO) < 1e-6);
+  });
+  assert.equal(p.lineas.length, 2 + n + 1); // 2 cortes verticales y uno horizontal entre cada carnet
   assert.equal(plantilla(papel, 1).lineas.length, 4);
-  assert.equal(plantilla(papel, 4).lineas.length, 7); // 3 columnas x 2 filas
 }
 
 // PDF: la tabla de posiciones apunta exactamente a cada objeto y los textos llevan tildes

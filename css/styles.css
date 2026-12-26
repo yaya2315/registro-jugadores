@@ -592,8 +592,8 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 @media (min-width: 560px) { .ca-equipo { grid-template-columns: 1fr auto auto; align-items: center; } .ca-equipo > div { grid-column: auto; } }
 
 #dlg-carnet[open] { display: grid; gap: 14px; }
-.cu-vista { display: grid; place-items: center; min-height: 200px; }
-.cu-vista canvas { width: min(250px, 100%); height: auto; border: 1px solid var(--borde); }
+.cu-vista { display: grid; place-items: center; min-height: 160px; }
+.cu-vista canvas { width: 100%; height: auto; border: 1px solid var(--borde); }
 .cu-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 /* Hoja de carnets al imprimir: medidas en milímetros, a tamaño real */
@@ -601,4 +601,5 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .ca-hoja:last-child { break-after: auto; }
 .ca-hoja img { position: absolute; display: block; }
 .ca-hoja svg { position: absolute; inset: 0; width: 100%; stroke: #8a8a8a; stroke-width: .1; }
-.ca-hoja p { position: absolute; top: 3mm; margin: 0; font-size: 7.5pt; color: #444; white-space: pre; }
+.ca-hoja p { position: absolute; display: flex; justify-content: space-between; margin: 0; font-size: 7.5pt; line-height: 1; color: #444; }
+#dlg-carnet { width: min(560px, 94vw); }

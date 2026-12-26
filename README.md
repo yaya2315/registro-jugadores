@@ -93,7 +93,7 @@ documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" únic
 ## Carnets para imprimir
 
 - En **Carnets** (cabecera del plantel) se descargan en **PDF** o se imprimen los carnets **de un equipo** o **de todos**. En la ficha de cada jugador, **Ver carnet** permite el PDF, imprimirlo solo o guardarlo como imagen.
-- Cada carnet mide 54 × 85.6 mm. Caben 9 por hoja (carta o A4), pegados y con líneas de corte. Cada equipo empieza siempre en una hoja nueva y dice su nombre arriba.
+- Cada carnet mide 14 × 7 cm, en horizontal. Caben 3 por hoja carta y 4 en oficio (21.6 × 33 cm) o A4, pegados y con líneas de corte. Cada equipo empieza siempre en una hoja nueva y dice su nombre arriba.
 - Lleva la foto con la camiseta del equipo, nombre, DUI, carnet, nacimiento, posición y número. Se puede agregar el nombre de la liga y la temporada (se recuerdan en ese dispositivo).
 - Hay que imprimir **al 100 % (tamaño real)**, sin «ajustar a la página».
 - El PDF se arma en el navegador (`js/pdf.js`), sin enviar los datos a ningún servicio.
