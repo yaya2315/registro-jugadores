@@ -11,7 +11,7 @@ Aplicación web (instalable en el celular) para registrar jugadores tomando foto
 
 1. La persona autorizada inicia sesión con Google.
 2. Pulsa **Nuevo jugador** y toma foto del frente y reverso del **DUI** y/o del **carnet** (o las sube de la galería). Un mismo jugador puede tener los dos documentos.
-3. La app rellena número de documento, nombres, apellidos y fecha de nacimiento, y **recorta la cara del jugador** de la foto del documento: solo la cabeza, sin fondo y con un retoque mínimo, que se ve sobre un degradado verde en el plantel. Si ya hay fotos de documento en el formulario, el botón «Sacar del documento» repite el recorte. **Siempre hay que revisar los datos**: el OCR puede equivocarse. En el DUI se valida además el dígito verificador. Si la foto del rostro no sale bien, se puede tomar o subir otra.
+3. La app rellena número de documento, nombres, apellidos y fecha de nacimiento, y **saca la foto del jugador** del documento, como foto de carnet y sin fondo. Si ya hay fotos de documento en el formulario, el botón «Sacar del documento» repite el recorte. **Siempre hay que revisar los datos**: el OCR puede equivocarse. En el DUI se valida además el dígito verificador. Si la foto del rostro no sale bien, se puede tomar o subir otra.
 4. Al guardar, el jugador aparece en el **Plantel**: una fila por jugador con su foto a la izquierda y su nombre, equipo, edad y posición a la derecha, más marcas de qué documentos ya tiene registrados.
 5. Desde el plantel: búsqueda (sin importar tildes), filtros (con DUI, con carnet, falta documento, por equipo), orden, ficha completa con fotos ampliables, edición, borrado y exportación a Excel.
 6. **Imprimir planilla:** una hoja horizontal por equipo (o de todos) con foto, nombre, DUI, carnet, nacimiento, posición, camiseta y columna de firma. En el diálogo de impresión se elige «Guardar como PDF». La **ficha** de cada jugador también se imprime, con las fotos de sus documentos.
@@ -75,26 +75,23 @@ players/{id}                     -> nombres, apellidos, fechaNacimiento, equipo,
                                     creadoEn, creadoPor
 players/{id}/fotos/{clave}       -> { data: "data:image/jpeg;base64,..." }
                                     clave: dui_frente | dui_reverso | carnet_frente | carnet_reverso
-equipos/{id}                     -> { nombre, color1, color2, patron }: camiseta de cada equipo
+equipos/{id}                     -> { nombre, color1, color2, patron }: patron ya no se usa (siempre 'liso')
 documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" única de cada DUI (9 dígitos)
                                     y carnet registrado; la usa la app para no repetir jugadores
 ```
 
-## Equipos y camisetas
+## Equipos
 
 - Al registrar a un jugador hay que **elegir su equipo** (o «Sin equipo»). Desde ahí mismo se puede crear uno nuevo.
-- En **Equipos y camisetas** (cabecera del plantel) se define el nombre, dos colores y el diseño: lisa, rayas, franjas, mitades, banda o mangas.
-- La foto del jugador se muestra con la **camiseta de su equipo** y su número, en el plantel, la ficha y lo que se imprime. La camiseta se dibuja al mostrarla: la foto guardada no cambia, y si el equipo cambia de colores se actualizan todos sus jugadores.
+- En **Equipos** (cabecera del plantel) se define el nombre y dos colores, que salen en la franja de sus carnets. Un equipo sin colores elegidos usa unos automáticos según su nombre.
 - Cambiar el nombre de un equipo lo cambia en todos sus jugadores. Solo se puede eliminar un equipo sin jugadores.
-- Un equipo sin colores elegidos usa unos automáticos según su nombre.
-- Las fotos antiguas en JPEG (con fondo) se ven sin camiseta; en **Editar > Sacar del documento** se recortan de nuevo.
-- **Hay que publicar `firestore.rules` otra vez** (incluye `equipos/`). Mientras tanto se usan los colores automáticos.
+- La foto de cada jugador es la de su documento, recortada como foto de carnet y sin fondo. Para volver a sacarla: **Editar > Sacar del documento**.
 
 ## Carnets para imprimir
 
 - En **Carnets** (cabecera del plantel) se descargan en **PDF** o se imprimen los carnets **de un equipo** o **de todos**. En la ficha de cada jugador, **Ver carnet** permite el PDF, imprimirlo solo o guardarlo como imagen.
 - Cada carnet mide 14 × 7 cm, en horizontal. Caben 3 por hoja carta y 4 en oficio (21.6 × 33 cm) o A4, pegados y con líneas de corte. Cada equipo empieza siempre en una hoja nueva y dice su nombre arriba.
-- Lleva la foto con la camiseta del equipo, nombre, DUI, carnet, nacimiento, posición y número. Se puede agregar el nombre de la liga y la temporada (se recuerdan en ese dispositivo).
+- Lleva la foto del documento, nombre, equipo, DUI, carnet, nacimiento, posición y número. Se puede agregar el nombre de la liga y la temporada (se recuerdan en ese dispositivo).
 - Hay que imprimir **al 100 % (tamaño real)**, sin «ajustar a la página».
 - El PDF se arma en el navegador (`js/pdf.js`), sin enviar los datos a ningún servicio.
 
@@ -112,7 +109,7 @@ documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" únic
 node test/parser.test.mjs    # lectura de datos, dígito verificador, claves de documento
 node test/zip.test.mjs       # respaldo ZIP (se extrae con tar para validar)
 node test/carnets.test.mjs   # hojas de carnets, corte y PDF
-node test/equipos.test.mjs   # colores de camiseta y cambio de nombre de equipos
+node test/equipos.test.mjs   # colores y cambio de nombre de equipos
 node test/backend.test.mjs   # guardado sin repetidos, contra un Firestore simulado
 ```
 

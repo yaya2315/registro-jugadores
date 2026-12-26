@@ -1,11 +1,10 @@
-// Equipos: nombre, colores y diseño de camiseta. Lista, editor y consulta de colores.
+// Equipos: nombre y dos colores. Lista, editor y consulta de colores.
 //
-// Un jugador guarda el NOMBRE de su equipo. Aquí se busca la camiseta de ese nombre; si el equipo
-// todavía no tiene colores elegidos (p. ej. se escribió antes de existir esta pantalla), se le
-// asignan unos fijos según su nombre, así nadie se queda sin camiseta.
+// Un jugador guarda el NOMBRE de su equipo. Los colores salen en la franja de su carnet; si el equipo
+// todavía no los tiene elegidos, se le asignan unos fijos según su nombre.
 
-import { $, $$, el, claveEquipo } from './util.js';
-import { PATRONES, camisetaSvg, coloresPorDefecto, equipoSeguro } from './camiseta.js';
+import { $, el, claveEquipo } from './util.js';
+import { coloresPorDefecto, equipoSeguro } from './colores.js';
 
 export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
   const dlgLista = $('#dlg-equipos');
@@ -73,7 +72,7 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
         el(
           'li',
           { class: 'equipo' },
-          el('div', { class: 'equipo-camiseta' }, camisetaSvg(e)),
+          el('div', { class: 'equipo-colores', 'aria-hidden': 'true' }, el('span', { style: `background:${e.color1}` }), el('span', { style: `background:${e.color2}` })),
           el(
             'div',
             { class: 'equipo-info' },
@@ -82,7 +81,7 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
             el(
               'div',
               { class: 'usuario-acciones' },
-              el('button', { type: 'button', class: 'btn secundario peq', text: 'Editar camiseta', onclick: () => abrirEditor({ equipo: e }) }),
+              el('button', { type: 'button', class: 'btn secundario peq', text: 'Editar', onclick: () => abrirEditor({ equipo: e }) }),
               // Solo se puede borrar un equipo vacío: así ningún jugador se queda sin equipo por accidente.
               e.id && !e.jugadores ? el('button', { type: 'button', class: 'btn texto peq peligro', text: 'Eliminar', onclick: () => eliminar(e) }) : null,
             ),
@@ -112,21 +111,10 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
     nombre: $('#eq-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 60),
     color1: $('#eq-color1').value,
     color2: $('#eq-color2').value,
-    patron: form.elements.patron.value,
+    patron: 'liso', // las reglas de Firebase ya publicadas piden este campo
   });
 
-  function pintarVista() {
-    const e = leer();
-    $('#eq-vista').replaceChildren(camisetaSvg(e, { numero: '10' }));
-    for (const [p] of PATRONES) $(`#eq-patrones [data-patron="${p}"]`).replaceChildren(camisetaSvg({ ...e, patron: p }));
-  }
-
-  $('#eq-patrones').append(
-    ...PATRONES.map(([valor, texto]) =>
-      el('label', { class: 'patron' }, el('input', { type: 'radio', name: 'patron', value: valor }), el('span', { class: 'patron-caja' }, el('span', { 'data-patron': valor }), texto)),
-    ),
-  );
-  form.addEventListener('input', () => { errorEditor(''); pintarVista(); });
+  form.addEventListener('input', () => errorEditor(''));
 
   function errorEditor(msg) {
     const e = $('#eq-error');
@@ -139,13 +127,11 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
     editando = equipo;
     alGuardar = fn;
     errorEditor('');
-    const e = equipo ?? { nombre: '', color1: '#1565c0', color2: '#ffffff', patron: 'liso' };
+    const e = equipo ?? { nombre: '', color1: '#1565c0', color2: '#ffffff' };
     $('#eq-titulo').textContent = equipo ? 'Editar equipo' : 'Nuevo equipo';
     $('#eq-nombre').value = e.nombre;
     $('#eq-color1').value = e.color1;
     $('#eq-color2').value = e.color2;
-    form.elements.patron.value = e.patron;
-    pintarVista();
     dlgEditor.showModal();
   }
 

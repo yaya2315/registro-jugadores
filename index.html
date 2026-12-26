@@ -208,7 +208,7 @@
           </div>
         </section>
 
-        <!-- Equipo: decide la camiseta que lleva la foto -->
+        <!-- Equipo -->
         <section class="bloque" aria-label="Equipo">
           <h3>Equipo</h3>
           <div class="campo-equipo">
@@ -218,7 +218,6 @@
             </label>
             <button id="f-equipo-nuevo" type="button" class="btn secundario">Nuevo equipo</button>
           </div>
-          <p class="ayuda">La foto se muestra con la camiseta de este equipo.</p>
         </section>
 
         <!-- Datos -->
@@ -352,14 +351,14 @@
     </footer>
   </dialog>
 
-  <!-- Equipos y camisetas -->
+  <!-- Equipos -->
   <dialog id="dlg-equipos" class="hoja">
     <header class="hoja-cab">
-      <h2>Equipos y camisetas</h2>
+      <h2>Equipos</h2>
       <button type="button" class="btn texto" data-cerrar>Cerrar</button>
     </header>
     <div class="hoja-cuerpo">
-      <p class="ayuda">Cada jugador aparece con la camiseta de su equipo. Si cambias los colores, cambian todas sus fotos.</p>
+      <p class="ayuda">Los colores de cada equipo salen en sus carnets.</p>
       <p id="equipos-vacio" class="ayuda" hidden>Todavía no hay equipos. Crea el primero.</p>
       <ul id="lista-de-equipos" class="equipos"></ul>
     </div>
@@ -421,7 +420,6 @@
   <dialog id="dlg-equipo" class="cuadro">
     <form id="form-equipo" novalidate>
       <h2 id="eq-titulo">Nuevo equipo</h2>
-      <div id="eq-vista" class="eq-vista"></div>
       <label class="campo">
         <span>Nombre del equipo *</span>
         <input id="eq-nombre" maxlength="60" autocomplete="off" required>
@@ -430,10 +428,6 @@
         <label class="campo"><span>Color principal</span><input id="eq-color1" type="color"></label>
         <label class="campo"><span>Segundo color</span><input id="eq-color2" type="color"></label>
       </div>
-      <fieldset class="eq-diseno">
-        <legend>Diseño</legend>
-        <div id="eq-patrones" class="patrones"></div>
-      </fieldset>
       <p id="eq-error" class="aviso error" role="alert" hidden></p>
       <div class="cuadro-pie">
         <button type="button" class="btn secundario" data-cerrar>Cancelar</button>

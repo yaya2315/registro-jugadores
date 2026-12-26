@@ -1,26 +1,14 @@
-// Colores de camiseta y guardado de equipos (contra un Firestore simulado).
+// Colores y guardado de equipos (contra un Firestore simulado).
 import assert from 'node:assert/strict';
-import { PATRONES, colorNumero, coloresPorDefecto, contraste, equipoSeguro, esRecorte } from '../js/camiseta.js';
+import { coloresPorDefecto, equipoSeguro } from '../js/colores.js';
 import { crear } from '../js/backend-firebase.js';
 
 // El mismo nombre da siempre los mismos colores, y son válidos
 assert.deepEqual(coloresPorDefecto('AGUILAS FC'), coloresPorDefecto('AGUILAS FC'));
 for (const n of ['AGUILAS FC', 'HALCONES', 'X', 'ÑANDU 7']) assert.match(coloresPorDefecto(n).color1, /^#[0-9a-f]{6}$/i);
 
-// El número se lee sobre cualquier combinación: o contrasta él, o contrasta su borde
-const colores = ['#ffffff', '#000000', '#c62828', '#1565c0', '#f9c80e', '#2e7d32', '#888888'];
-for (const color1 of colores) for (const color2 of colores) for (const [patron] of PATRONES) {
-  const n = colorNumero({ color1, color2, patron });
-  const fondos = patron === 'liso' || patron === 'mangas' ? [color1] : [color1, color2];
-  for (const f of fondos) assert.ok(Math.max(contraste(n.relleno, f), contraste(n.borde, f)) >= 3, `${color1} ${color2} ${patron}`);
-}
-
 // Datos raros de la base no llegan al dibujo
-assert.deepEqual(equipoSeguro({ nombre: 'A', color1: 'red;x', color2: null, patron: '<svg>' }), { nombre: 'A', color1: '#e9eeeb', color2: '#9fb0a8', patron: 'liso' });
-assert.equal(esRecorte('data:image/webp;base64,x'), true);
-assert.equal(esRecorte('data:image/png;base64,x'), true);
-assert.equal(esRecorte('data:image/jpeg;base64,x'), false); // fotos antiguas, con fondo
-assert.equal(esRecorte(''), false);
+assert.deepEqual(equipoSeguro({ nombre: 'A', color1: 'red;x', color2: null }), { nombre: 'A', color1: '#10150e', color2: '#8f9688' });
 
 // Guardar: crea, y al renombrar cambia el nombre en todos sus jugadores sin pasar de 500 escrituras por lote
 const datos = new Map();

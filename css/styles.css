@@ -195,7 +195,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 }
 .fila:hover { border-color: var(--verde); }
 
-/* La foto del jugador no tiene fondo: se ve sobre un degradado verde, como una tarjeta de jugador */
+/* La foto del documento va sin fondo, sobre un gris piedra liso */
 .fila-foto, .ficha-foto, .retrato-marco.con-foto {
   background: var(--foto);
 }
@@ -205,8 +205,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
   display: grid; place-items: center;
 }
 .fila-foto { width: 78px; }
-.fila-foto img, .ficha-foto img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
-.sin-foto svg { width: 58%; height: auto; opacity: .75; }
+.fila-foto img, .ficha-foto img { width: 100%; height: 100%; object-fit: cover; object-position: center bottom; display: block; }
 
 .fila-info { min-width: 0; display: grid; gap: 2px; }
 .fila-equipo {
@@ -280,7 +279,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
   display: grid; place-items: center; color: var(--suave);
 }
 .retrato-marco.con-foto { border-style: solid; }
-.retrato-marco img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+.retrato-marco img { width: 100%; height: 100%; object-fit: cover; object-position: center bottom; display: block; }
 .retrato-vacio { width: 55%; height: auto; opacity: .6; }
 .retrato-info { display: grid; gap: 6px; min-width: 0; }
 
@@ -464,11 +463,11 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .hi-vacio { text-align: center; color: #666; padding: 8mm !important; }
 .hi-suave { color: #666; font-size: 8pt; }
 .hi-foto-caja, .hi-retrato {
-  object-fit: cover; object-position: center top; border-radius: 1mm;
+  object-fit: cover; object-position: center bottom; border-radius: 1mm;
   background: #dfe2d8;
 }
 .hi-foto-caja { display: block; width: 12mm; height: 16mm; margin: 0 auto; overflow: hidden; color: #8f9688; }
-.hi-foto-caja > *, .hi-retrato > * { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+.hi-foto-caja > *, .hi-retrato > * { width: 100%; height: 100%; object-fit: cover; object-position: center bottom; display: block; }
 .hi-pie { margin-top: 4mm; font-size: 9pt; color: #444; }
 
 .hi-ficha-cab { display: flex; gap: 6mm; align-items: center; margin-bottom: 5mm; }
@@ -523,9 +522,9 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
   font-size: 1.6rem; font-weight: 800; background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error);
 }
 
-/* ---------- Equipos y camisetas ---------- */
-.jugador-svg, .camiseta { display: block; width: 100%; height: auto; }
-.fila-foto .jugador-svg, .ficha-foto .jugador-svg, .retrato-marco .jugador-svg { width: 100%; height: 100%; color: #8f9688; }
+/* ---------- Equipos ---------- */
+.silueta { display: block; width: 100%; height: 100%; color: #8f9688; }
+.equipo-colores { display: grid; grid-template-columns: 2fr 1fr; height: 56px; border: 1px solid var(--borde); }
 
 .hero-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .hero .hero-fila h1 { margin-bottom: 0; }
@@ -536,27 +535,18 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .campo-equipo .btn { min-height: 46px; border-radius: var(--radio); }
 
 .equipos { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.equipo { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--fondo); }
+.equipo { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--fondo); }
 .equipo-info { display: grid; gap: 4px; min-width: 0; }
 .equipo-info strong { overflow-wrap: anywhere; }
 .equipo-info > span { color: var(--suave); font-size: .88rem; }
 .equipo-info .usuario-acciones { margin-top: 4px; }
 
-.eq-vista { width: 150px; margin: 0 auto; }
 .eq-colores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .eq-colores input { padding: 6px; height: 46px; cursor: pointer; }
-.eq-diseno { border: 0; margin: 0; padding: 0; }
-.eq-diseno legend { font-weight: 650; font-size: .9rem; padding: 0; margin-bottom: 6px; }
-.patrones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.patron { position: relative; cursor: pointer; }
-.patron input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.patron-caja { display: grid; gap: 6px; padding: 10px; text-align: center; font-size: .85rem; font-weight: 600; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--fondo); }
-.patron input:checked + .patron-caja { border-color: var(--verde); background: var(--verde-claro); box-shadow: inset 0 0 0 1px var(--verde); }
-.patron input:focus-visible + .patron-caja { outline: 3px solid color-mix(in srgb, var(--verde) 55%, transparent); outline-offset: 2px; }
 
 /* ---------- Letra de afiche ---------- */
 h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, .ficha-apellidos, .doc-chip, .etiqueta, .sello,
-.doc-card-t, .segmentado span, .equipo-info strong, .ca-equipo strong, .patron-caja { font-family: var(--titulares); }
+.doc-card-t, .segmentado span, .equipo-info strong, .ca-equipo strong { font-family: var(--titulares); }
 .btn, .chip, .fab { font-weight: 600; font-size: 1.08rem; letter-spacing: .015em; }
 .btn.peq { font-size: 1rem; }
 .barra-marca { font-size: 1.35rem; font-weight: 700; text-transform: uppercase; }
@@ -573,7 +563,6 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .etiqueta, .sello { font-size: .98rem; font-weight: 600; }
 .segmentado span { font-size: 1.08rem; font-weight: 600; }
 .equipo-info strong, .ca-equipo strong { font-size: 1.3rem; font-weight: 700; line-height: 1.05; }
-.patron-caja { font-size: 1rem; }
 .fab { padding: 0 20px; min-height: 52px; border: 1px solid rgba(0, 0, 0, .25); font-size: 1.15rem; font-weight: 700; }
 
 /* Cada fila se dibuja solo cuando entra en pantalla: con muchos jugadores la lista sigue ágil */

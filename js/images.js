@@ -55,8 +55,8 @@ export async function cargarCanvas(archivo, maxLado = 1200) {
   return canvas;
 }
 
-export const RETRATO_W = 300;
-export const RETRATO_H = 400;
+export const RETRATO_W = 360;
+export const RETRATO_H = 480;
 
 /** Recorta la caja {x, y, w, h} del canvas y la deja como retrato 3:4 en JPEG. */
 export function recortarRetrato(canvas, caja) {

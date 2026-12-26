@@ -2,8 +2,7 @@
 // Se arman dentro de #hoja-impresion (oculta en pantalla). Al imprimir, el CSS esconde todo lo demás.
 // En el diálogo de impresión se elige "Guardar como PDF" para obtener el archivo.
 
-import { jugadorSvg, esRecorte } from './camiseta.js';
-import { el, CLAVES, DOCS, edad, fechaLegible, fechaHora, nombreCompleto } from './util.js';
+import { el, CLAVES, DOCS, edad, fechaLegible, fechaHora, nombreCompleto, silueta } from './util.js';
 
 const comparar = (a, b) => `${a.apellidos} ${a.nombres}`.localeCompare(`${b.apellidos} ${b.nombres}`, 'es');
 
@@ -16,16 +15,14 @@ function cabecera(titulo, subtitulo) {
   );
 }
 
-/** Foto con la camiseta de su equipo; las fotos antiguas (con fondo) se imprimen tal cual. */
-const fotoJugador = (p, clase, equipoDe) =>
-  el('span', { class: clase }, p.foto && !esRecorte(p.foto) ? el('img', { src: p.foto, alt: '' }) : jugadorSvg(p, equipoDe(p.equipo)));
+const fotoJugador = (p, clase) => el('span', { class: clase }, p.foto ? el('img', { src: p.foto, alt: '' }) : silueta());
 
 /**
  * @param {object[]} jugadores
- * @param {{equipo?: string, fotos?: boolean, firma?: boolean, telefono?: boolean, equipoDe?: (nombre: string) => object|null}} opciones
+ * @param {{equipo?: string, fotos?: boolean, firma?: boolean, telefono?: boolean}} opciones
  *   equipo: nombre del equipo (vacío = todos, y se agrega la columna Equipo)
  */
-export function construirPlanilla(jugadores, { equipo = '', fotos = true, firma = true, telefono = false, equipoDe = () => null } = {}) {
+export function construirPlanilla(jugadores, { equipo = '', fotos = true, firma = true, telefono = false } = {}) {
   const lista = [...jugadores].sort((a, b) => (equipo ? 0 : (a.equipo || '￿').localeCompare(b.equipo || '￿', 'es')) || comparar(a, b));
 
   const columnas = [
@@ -46,7 +43,7 @@ export function construirPlanilla(jugadores, { equipo = '', fotos = true, firma 
     const e = edad(p.fechaNacimiento);
     const celdas = {
       'hi-n': el('td', { class: 'hi-n', text: String(i + 1) }),
-      'hi-foto': fotos ? el('td', { class: 'hi-foto' }, fotoJugador(p, 'hi-foto-caja', equipoDe)) : null,
+      'hi-foto': fotos ? el('td', { class: 'hi-foto' }, fotoJugador(p, 'hi-foto-caja')) : null,
       'hi-jugador': el('td', { class: 'hi-jugador' }, el('strong', { text: (p.apellidos || p.nombres || '').toUpperCase() }), p.apellidos ? el('div', { text: p.nombres }) : null),
       'hi-equipo': el('td', { class: 'hi-equipo', text: p.equipo || '' }),
       'hi-nac': el('td', { class: 'hi-nac' }, fechaLegible(p.fechaNacimiento), e != null ? el('div', { class: 'hi-suave', text: `${e} años` }) : null),
@@ -78,7 +75,7 @@ export function construirPlanilla(jugadores, { equipo = '', fotos = true, firma 
  * @param {object} p       jugador
  * @param {Record<string,string>} fotos  fotos de documentos (claves dui_frente, ...)
  */
-export function construirFicha(p, fotos = {}, equipoDe = () => null) {
+export function construirFicha(p, fotos = {}) {
   const e = edad(p.fechaNacimiento);
   const datos = [
     ['DUI', p.dui],
@@ -104,7 +101,7 @@ export function construirFicha(p, fotos = {}, equipoDe = () => null) {
     el(
       'section',
       { class: 'hi-ficha-cab' },
-      fotoJugador(p, 'hi-retrato', equipoDe),
+      fotoJugador(p, 'hi-retrato'),
       el('div', {}, el('h2', { text: (p.apellidos || p.nombres || '(sin nombre)').toUpperCase() }), p.apellidos ? el('p', { class: 'hi-nombres', text: p.nombres }) : null),
     ),
     el('dl', { class: 'hi-datos' }, datos.map(([k, v]) => el('div', {}, el('dt', { text: k }), el('dd', { text: v })))),
@@ -117,10 +114,7 @@ export function construirFicha(p, fotos = {}, equipoDe = () => null) {
 export async function imprimir(contenido) {
   const hoja = document.getElementById('hoja-impresion');
   hoja.replaceChildren(contenido);
-  await Promise.all([
-    ...[...hoja.querySelectorAll('img')].map((i) => i.decode().catch(() => {})),
-    ...[...hoja.querySelectorAll('.jugador-svg')].map((v) => v.listo),
-  ]);
+  await Promise.all([...hoja.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
   window.addEventListener('afterprint', () => hoja.replaceChildren(), { once: true });
   window.print();
 }

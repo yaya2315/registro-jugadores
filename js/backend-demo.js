@@ -3,13 +3,14 @@
 
 import { claveDocumento } from './parser.js';
 
-// Cabeza dibujada, sin fondo y con las mismas proporciones que las fotos recortadas de verdad.
+// Persona dibujada, sin fondo y encuadrada como las fotos que salen de un documento.
 const retratoSvg = (cabello, piel) =>
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400">` +
-    `<ellipse cx="150" cy="165" rx="108" ry="122" fill="${cabello}"/><ellipse cx="150" cy="212" rx="94" ry="116" fill="${piel}"/>` +
-    `<circle cx="114" cy="200" r="9" fill="#222"/><circle cx="186" cy="200" r="9" fill="#222"/><path d="M116 268q34 26 68 0" fill="none" stroke="#7a3b2e" stroke-width="8" stroke-linecap="round"/></svg>`,
+    `<path d="M0 400V372C30 346 80 338 106 326H194C220 338 270 346 300 372V400Z" fill="#3a4652"/><path d="M104 270H196V338C180 362 120 362 104 338Z" fill="${piel}"/>` +
+    `<ellipse cx="150" cy="160" rx="112" ry="118" fill="${cabello}"/><ellipse cx="150" cy="200" rx="98" ry="124" fill="${piel}"/>` +
+    `<circle cx="112" cy="192" r="8" fill="#222"/><circle cx="188" cy="192" r="8" fill="#222"/><path d="M118 262q32 18 64 0" fill="none" stroke="#7a3b2e" stroke-width="7" stroke-linecap="round"/></svg>`,
   );
 
 const hace = (dias) => new Date(Date.now() - dias * 86400000);

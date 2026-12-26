@@ -1,9 +1,9 @@
-// Busca el rostro en la foto de un DUI o carnet y deja solo la cabeza del jugador, sin fondo.
+// Saca del DUI o carnet la foto de la persona, como foto de carnet: cabeza, cuello e inicio de los hombros.
 //
 //   1. BlazeFace (MediaPipe) encuentra la cara.
-//   2. Se recorta un retrato 3:4 ajustado a la cabeza (así no entran el texto ni el holograma de la tarjeta).
-//   3. Un segmentador de personas quita el fondo; si falla, se usa un óvalo suave alrededor de la cara.
-//   4. Retoque mínimo: solo un poco de contraste. La imagen sale con transparencia.
+//   2. Se recorta un retrato 3:4 ajustado, para que no entre el texto de la tarjeta.
+//   3. Un segmentador de personas quita el fondo; si falla, la foto queda con el fondo del documento.
+//   4. Retoque mínimo: solo un poco de contraste.
 //
 // Todo corre en el navegador: la foto no se envía a ningún servidor.
 // Si no se puede cargar o no hay rostro, devuelve null y la app deja tomar la foto a mano.
@@ -112,14 +112,15 @@ function detectarRostros(det, canvas) {
 }
 
 /**
- * Caja 3:4 ajustada a la cabeza: frente y cabello arriba, cuello abajo.
- * El cuadro del detector va de las cejas a la barbilla, por eso se amplía ~1.55 veces.
+ * Caja 3:4 de foto de carnet: cabello arriba y, abajo, el cuello y el inicio de los hombros.
+ * Termina poco después de la barbilla porque en el DUI, más abajo, ya hay texto impreso sobre la foto.
+ * (El cuadro del detector va de las cejas a la barbilla.)
  */
-function cajaCabeza(rostro, W, H) {
+function cajaRetrato(rostro, W, H) {
   const cx = rostro.x + rostro.w / 2;
-  const cy = rostro.y + rostro.h * 0.36;
-  let w = rostro.w * 1.55;
-  let h = (w * 4) / 3;
+  const cy = rostro.y + rostro.h * 0.39;
+  let h = rostro.h * 1.7;
+  let w = (h * 3) / 4;
   const ajuste = Math.min(1, W / w, H / h);
   w *= ajuste;
   h *= ajuste;
@@ -193,33 +194,6 @@ async function mascaraPersona(base) {
   }
 }
 
-/**
- * Óvalo alrededor de la cabeza (cabello arriba, cuello abajo). Se usa siempre:
- * deja fuera los hombros y lo que la tarjeta dibuja encima de ellos (holograma, texto),
- * y si el segmentador no sirve es la única máscara.
- */
-function mascaraOvalo(base, rostro, caja) {
-  const k = base.width / caja.w;
-  const cx = (rostro.x + rostro.w / 2 - caja.x) * k;
-  const cy = (rostro.y + rostro.h / 2 - caja.y) * k; // centro del cuadro del detector (cejas a barbilla)
-  const rx = rostro.w * k * 0.72;
-  const canvas = document.createElement('canvas');
-  canvas.width = base.width;
-  canvas.height = base.height;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#000';
-  ctx.beginPath();
-  // Forma de huevo: arriba alta (frente y cabello); abajo se afina hacia el cuello, así quedan fuera
-  // los hombros y lo que la tarjeta dibuja encima (holograma, texto).
-  const abajo = rostro.h * k * 0.62;
-  ctx.ellipse(cx, cy, rx, rostro.h * k * 1.0, 0, Math.PI, 0);
-  ctx.bezierCurveTo(cx + rx * 0.95, cy + abajo * 0.55, cx + rx * 0.5, cy + abajo, cx, cy + abajo);
-  ctx.bezierCurveTo(cx - rx * 0.5, cy + abajo, cx - rx * 0.95, cy + abajo * 0.55, cx - rx, cy);
-  ctx.closePath();
-  ctx.fill();
-  return canvas;
-}
-
 /* ------------------------------------------------------------------ */
 /* Resultado                                                           */
 /* ------------------------------------------------------------------ */
@@ -247,7 +221,7 @@ export async function extraerRostro(canvas) {
   const rostro = validos
     .filter((r) => r.puntaje >= mejor - 0.1)
     .sort((a, b) => b.w * b.h - a.w * a.h)[0];
-  const caja = cajaCabeza(rostro, W, H);
+  const caja = cajaRetrato(rostro, W, H);
 
   // Retrato base con un retoque mínimo (solo un poco de contraste).
   const base = document.createElement('canvas');
@@ -265,8 +239,8 @@ export async function extraerRostro(canvas) {
   } catch (e) {
     console.warn('Segmentación:', e);
   }
-  if (mascara) aplicarMascaraCanvas(base, mascara, 1.2); // quita el fondo
-  aplicarMascaraCanvas(base, mascaraOvalo(base, rostro, caja), 5); // deja solo la cabeza
+  // Quita el fondo; si no se pudo separar a la persona, queda la foto tal como está en el documento
+  if (mascara) aplicarMascaraCanvas(base, mascara, 1.2);
 
   return aData(base);
 }

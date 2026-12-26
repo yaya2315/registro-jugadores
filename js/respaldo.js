@@ -130,7 +130,7 @@ export async function generarRespaldo(jugadores, api, usuarios = [], progreso = 
       generado: ahora.toISOString(),
       totalJugadores: jugadores.length,
       jugadores: registros,
-      equipos: equipos.map(({ nombre, color1, color2, patron }) => ({ nombre, color1, color2, patron })),
+      equipos: equipos.map(({ nombre, color1, color2 }) => ({ nombre, color1, color2 })),
       usuarios: usuarios.map((u) => ({ correo: u.email, nombre: u.nombre ?? '', administrador: !!u.admin })),
     },
     null,

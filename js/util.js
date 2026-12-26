@@ -19,6 +19,21 @@ export function el(tag, props = {}, ...hijos) {
   return n;
 }
 
+/** Silueta para quien todavía no tiene foto. */
+export function silueta() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 300 400');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'silueta');
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', SILUETA);
+  p.setAttribute('fill', 'currentColor');
+  svg.append(p);
+  return svg;
+}
+export const SILUETA = 'M150 84a74 84 0 1 1 0 168a74 84 0 1 1 0-168ZM14 400C14 316 70 280 150 280S286 316 286 400Z';
+
 export const DOCS = { dui: 'DUI', carnet: 'Carnet' };
 export const LADOS = ['frente', 'reverso'];
 export const CLAVES = Object.keys(DOCS).flatMap((d) => LADOS.map((l) => `${d}_${l}`));

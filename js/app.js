@@ -4,13 +4,12 @@ import { procesarFoto, cargarCanvas, recorteCentrado } from './images.js';
 import { reconocerDocumento } from './ocr.js';
 import { extraerRostro } from './rostro.js';
 import { parsearDocumento, validarDUI, formatearDUI, normalizar, claveDocumento } from './parser.js';
-import { $, $$, el, DOCS, LADOS, CLAVES, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, leerFotosDe } from './util.js';
+import { $, $$, el, DOCS, LADOS, CLAVES, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, leerFotosDe, silueta } from './util.js';
 import { construirCsv, descargar } from './respaldo.js';
 import { construirPlanilla, construirFicha, imprimir } from './impresion.js';
 import { iniciarAdmin } from './admin.js';
 import { iniciarEquipos } from './equipos.js';
 import { iniciarCarnets } from './carnets.js';
-import { jugadorSvg, esRecorte } from './camiseta.js';
 
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
@@ -55,10 +54,6 @@ function adaptar(p) {
   return q;
 }
 
-/** El jugador con la camiseta de su equipo. Las fotos antiguas, que tienen fondo, se muestran tal cual. */
-const fotoConCamiseta = (p, equipo) =>
-  p.foto && !esRecorte(p.foto) ? el('img', { src: p.foto, alt: '', loading: 'lazy' }) : jugadorSvg(p, equipo);
-
 const SIN_EQUIPO = '__sin__'; // opción "Sin equipo" del formulario (distinta de "todavía no se eligió")
 
 /* ------------------------------------------------------------------ */
@@ -91,11 +86,11 @@ async function iniciar() {
     alCambiar: () => {
       if (!usuario) return;
       pintarLista();
-      if (dlgForm.open) { pintarOpcionesEquipo(); pintarRetrato(); }
+      if (dlgForm.open) pintarOpcionesEquipo();
     },
   });
   const carnets = iniciarCarnets({ getJugadores: () => players, equipoDe: equipos.equipoDe, toast });
-  const retratoDe = (p, clase) => el('div', { class: clase }, fotoConCamiseta(p, equipos.equipoDe(p.equipo)));
+  const retratoDe = (p, clase) => el('div', { class: clase }, p.foto ? el('img', { src: p.foto, alt: '', loading: 'lazy' }) : silueta());
 
   /* ---------- Sesión ---------- */
 
@@ -382,7 +377,7 @@ async function iniciar() {
 
   async function imprimirFicha(p) {
     const { fotos } = await cargarFotosDe(p);
-    await imprimir(construirFicha(p, fotos, equipos.equipoDe));
+    await imprimir(construirFicha(p, fotos));
   }
 
   $('#det-editar').addEventListener('click', async () => {
@@ -434,7 +429,6 @@ async function iniciar() {
       delete origen[nombre];
       actualizarMarcas();
       if (nombre === 'dui' || nombre === 'carnet') evaluarRepetido();
-      if (nombre === 'equipo' || nombre === 'camiseta') pintarRetrato(); // cambia la camiseta de la foto
     });
   }
 
@@ -536,7 +530,6 @@ async function iniciar() {
     }
     aviso.hidden = !conflicto && !existente;
     aplicarTextosForm();
-    pintarRetrato(); // si ya existe, se muestra con la camiseta que tiene guardada
 
     // Si el aviso aparece o cambia, se lleva a la vista (el formulario puede estar desplazado hacia abajo).
     const marca = conflicto || existente?.id || '';
@@ -696,13 +689,10 @@ async function iniciar() {
 
   function pintarRetrato() {
     const marco = $('#retrato-marco');
-    $('.jugador-svg, img', marco)?.remove();
-    const elegido = campos.equipo.value || existente?.equipo || '';
-    const equipo = elegido === SIN_EQUIPO ? null : equipos.equipoDe(elegido);
-    const hayAlgo = !!retrato || !!equipo; // con equipo y sin foto se ve la silueta con su camiseta
-    marco.classList.toggle('con-foto', hayAlgo);
-    $('.retrato-vacio', marco).toggleAttribute('hidden', hayAlgo); // es un SVG: la propiedad .hidden no le hace efecto
-    if (hayAlgo) marco.prepend(fotoConCamiseta({ foto: retrato?.dataUrl, camiseta: campos.camiseta.value || existente?.camiseta }, equipo));
+    $('img', marco)?.remove();
+    marco.classList.toggle('con-foto', !!retrato);
+    $('.retrato-vacio', marco).toggleAttribute('hidden', !!retrato); // es un SVG: la propiedad .hidden no le hace efecto
+    if (retrato) marco.prepend(el('img', { src: retrato.dataUrl, alt: 'Foto del jugador' }));
     $('#ret-quitar').hidden = !retrato;
   }
 
@@ -732,7 +722,6 @@ async function iniciar() {
       alGuardar: (nombre) => {
         campos.equipo.value = opcionEquipo(nombre);
         tocados.add('equipo');
-        pintarRetrato();
       },
     }),
   );
@@ -966,7 +955,6 @@ async function iniciar() {
         fotos: $('#pl-fotos').checked,
         firma: $('#pl-firma').checked,
         telefono: $('#pl-telefono').checked,
-        equipoDe: equipos.equipoDe,
       }),
     );
   });

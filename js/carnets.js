@@ -3,8 +3,8 @@
 // Cada carnet mide 14 x 7 cm, en horizontal. Van uno debajo de otro, pegados, para que un solo corte
 // separe dos: 3 por hoja carta, 4 en A4 u oficio. Cada equipo empieza siempre en una hoja nueva.
 
-import { $, el, claveEquipo, fechaLegible, nombreCompleto } from './util.js';
-import { dibujarJugador, equipoSeguro, esRecorte, SIN_EQUIPO } from './camiseta.js';
+import { $, el, claveEquipo, fechaLegible, nombreCompleto, SILUETA } from './util.js';
+import { equipoSeguro, SIN_EQUIPO } from './colores.js';
 import { crearPdf } from './pdf.js';
 import { descargar } from './respaldo.js';
 import { normalizar } from './parser.js';
@@ -87,31 +87,26 @@ export async function dibujarCarnet(p, equipo, { liga = '', temporada = '' } = {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, ANCHO, ALTO);
 
-  // Izquierda: la foto a toda la altura, sobre gris piedra con las líneas de la cancha
+  // Izquierda: la foto a toda la altura, sobre gris piedra liso
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, FOTO, ALTO);
   ctx.clip();
   ctx.fillStyle = '#dfe2d8';
   ctx.fillRect(0, 0, FOTO, ALTO);
-  ctx.strokeStyle = '#c9cdc0';
-  ctx.lineWidth = 0.6;
-  ctx.beginPath();
-  ctx.moveTo(0, 40);
-  ctx.lineTo(FOTO, 40);
-  ctx.moveTo(FOTO / 2 + 23, 40);
-  ctx.arc(FOTO / 2, 40, 23, 0, Math.PI * 2);
-  ctx.stroke();
-  if (p.foto && !esRecorte(p.foto)) {
-    // Foto antigua, con su fondo: llena la zona sin deformarse
+  if (p.foto) {
+    // La foto del documento, llenando la zona sin deformarse y apoyada abajo
     const img = new Image();
     img.src = p.foto;
     await img.decode();
-    const k = Math.max(FOTO / img.naturalWidth, ALTO / img.naturalHeight);
-    ctx.drawImage(img, (FOTO - img.naturalWidth * k) / 2, (ALTO - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+    const k = Math.max(FOTO / img.naturalWidth, (ALTO - 4) / img.naturalHeight);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (FOTO - img.naturalWidth * k) / 2, ALTO - img.naturalHeight * k, img.naturalWidth * k, img.naturalHeight * k);
   } else {
-    const alto = 67;
-    await dibujarJugador(ctx, p, equipo, (FOTO - (alto * 3) / 4) / 2, ALTO - alto, (alto * 3) / 4);
+    ctx.translate(0, ALTO - (FOTO * 4) / 3);
+    ctx.scale(FOTO / 300, FOTO / 300);
+    ctx.fillStyle = '#a3a99a';
+    ctx.fill(new Path2D(SILUETA));
   }
   ctx.restore();
 

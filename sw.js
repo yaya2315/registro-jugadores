@@ -1,7 +1,7 @@
 // Service worker: permite instalar la app y abrir la "carcasa" aunque no haya señal.
 // Los datos (Firestore) y el login (Google) siempre van directo a la red: no se guardan aquí.
 
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = `jugadores-${VERSION}`;
 const CARCASA = [
   './',
@@ -18,7 +18,7 @@ const CARCASA = [
   'js/respaldo.js',
   'js/impresion.js',
   'js/admin.js',
-  'js/camiseta.js',
+  'js/colores.js',
   'js/equipos.js',
   'js/carnets.js',
   'js/pdf.js',
