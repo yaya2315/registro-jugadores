@@ -40,7 +40,17 @@
       <p class="sub">Acceso solo para usuarios autorizados.</p>
       <form id="form-login" class="form-login" novalidate>
         <label class="campo"><span>Correo</span><input id="l-correo" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
-        <label class="campo"><span>Contraseña</span><input id="l-clave" type="password" autocomplete="current-password"></label>
+        <div class="campo">
+          <label for="l-clave"><span>Contraseña</span></label>
+          <div class="con-ojo">
+            <input id="l-clave" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <button id="btn-ojo" type="button" class="ojo" aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="l-clave">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="ojo-raya" d="M4 4l16 16"/>
+              </svg>
+            </button>
+          </div>
+        </div>
         <button id="btn-entrar" type="submit" class="btn primario grande">Entrar</button>
       </form>
       <p id="login-msg" class="aviso error" role="alert" hidden></p>

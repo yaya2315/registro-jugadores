@@ -623,3 +623,14 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .campo-duda { font-weight: 500; color: var(--aviso); }
 
 .version { margin: 20px 0 0; text-align: center; color: var(--suave); font-size: .85rem; }
+
+/* Ojo para ver la contraseña */
+.con-ojo { position: relative; }
+.con-ojo input { width: 100%; padding-right: 54px; }
+.con-ojo input::-ms-reveal, .con-ojo input::-ms-clear { display: none; } /* Edge pone su propio ojo */
+.ojo { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 46px; height: 44px; display: grid; place-items: center; border: 0; padding: 0; background: none; color: var(--suave); border-radius: var(--radio); cursor: pointer; }
+.ojo svg { width: 24px; height: 24px; }
+.ojo:hover, .ojo[aria-pressed="true"] { color: var(--verde); }
+.ojo:focus-visible { outline: 2px solid var(--verde); outline-offset: -2px; }
+.ojo-raya { display: none; }
+.ojo[aria-pressed="true"] .ojo-raya { display: inline; }

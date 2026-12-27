@@ -18,6 +18,7 @@ export function iniciarAcceso({ api }) {
   const form = $('#form-login');
   const correo = $('#l-correo');
   const clave = $('#l-clave');
+  const ojo = $('#btn-ojo');
   const botones = [$('#btn-entrar'), $('#btn-clave'), $('#btn-login')];
 
   function mensaje(texto, esError = true) {
@@ -26,6 +27,18 @@ export function iniciarAcceso({ api }) {
     m.className = `aviso ${esError ? 'error' : 'info'}`;
     m.hidden = !texto;
   }
+
+  /** Muestra u oculta lo escrito en la contraseña, sin mover el cursor. */
+  function verClave(si) {
+    const { selectionStart: a, selectionEnd: b } = clave;
+    clave.type = si ? 'text' : 'password';
+    if (document.activeElement === clave) clave.setSelectionRange(a, b);
+    ojo.setAttribute('aria-pressed', String(si));
+    ojo.title = si ? 'Ocultar contraseña' : 'Mostrar contraseña';
+  }
+  ojo.addEventListener('pointerdown', (ev) => ev.preventDefault()); // que no se cierre el teclado del teléfono
+  ojo.addEventListener('mousedown', (ev) => ev.preventDefault());
+  ojo.addEventListener('click', () => verClave(clave.type === 'password'));
 
   async function intentar(fn, porDefecto) {
     mensaje('');
@@ -54,6 +67,7 @@ export function iniciarAcceso({ api }) {
     const c = leerCorreo();
     if (!c) return;
     if (!clave.value) { mensaje('Escribe tu contraseña. Si todavía no tienes, toca «Crear mi contraseña».'); return; }
+    verClave(false); // oculta otra vez: así no queda a la vista
     intentar(async () => {
       await api.entrarConClave(c, clave.value);
       clave.value = '';
