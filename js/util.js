@@ -52,6 +52,12 @@ export function edad(iso) {
 export const nombreCompleto = (p) => [p.nombres, p.apellidos].filter(Boolean).join(' ');
 export const claveEquipo = (e) => normalizar(String(e || '').trim());
 
+/** ¿Dos registros tienen los mismos datos? (las fechas se comparan por su valor) */
+export function iguales(a, b) {
+  const claves = Object.keys(a);
+  return claves.length === Object.keys(b).length && claves.every((k) => k in b && a[k]?.valueOf() === b[k]?.valueOf());
+}
+
 /** Fecha y hora corta: 18/11/2026, 10:05 p. m. */
 export const fechaHora = (d) =>
   d ? d.toLocaleString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';

@@ -8,6 +8,7 @@
 //                                            (frente / reverso: formato anterior, se sigue leyendo)
 
 import { firebaseConfig } from './firebase-config.js';
+import { crearConexion } from './conexion.js';
 import { claveDocumento } from './parser.js';
 import { compararEquipo, compararJugador, rol } from './historial.js';
 import { nombreCompleto } from './util.js';
@@ -37,6 +38,10 @@ export async function crear({ sdk } = {}) {
   const app = initializeApp(firebaseConfig);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
+  const conexion = crearConexion({ cortar: () => F.disableNetwork(db), reabrir: () => F.enableNetwork(db) });
+  /** Escucha en tiempo real que se recupera sola. `alLlegar` recibe cada instantánea. */
+  const enVivo = (consulta, opciones, alLlegar, cbError) =>
+    conexion.sostener((alRecibir, alFallar) => F.onSnapshot(consulta, opciones, (snap) => { alRecibir(); alLlegar(snap); }, alFallar), cbError);
 
   const quien = () => (auth.currentUser?.email ?? '').toLowerCase();
 
@@ -86,7 +91,7 @@ export async function crear({ sdk } = {}) {
         try {
           const email = (user.email || '').toLowerCase();
           if (user.emailVerified && email) {
-            const snap = await F.getDoc(F.doc(db, 'allowed', email));
+            const snap = await conexion.leer(() => F.getDoc(F.doc(db, 'allowed', email)));
             if (snap.exists()) acceso = snap.data();
           }
         } catch (e) {
@@ -136,15 +141,25 @@ export async function crear({ sdk } = {}) {
 
     cerrarSesion: () => A.signOut(auth),
 
-    /** Escucha la lista de jugadores en tiempo real. Devuelve la función para dejar de escuchar. */
+    /** Reabre la conexión: si algo recién guardado no aparece en la lista, es que se quedó muda. */
+    reconectar: conexion.reconectar,
+
+    /**
+     * Escucha la lista de jugadores en tiempo real: cb(lista, { alDia }). `alDia` es false mientras no hay
+     * conexión y la lista puede estar atrasada o incompleta. Devuelve la función para dejar de escuchar.
+     */
     escuchar(cb, cbError) {
       const q = F.query(F.collection(db, 'players'), F.orderBy('creadoEn', 'desc'));
-      return F.onSnapshot(
+      return enVivo(
         q,
-        (snap) => cb(snap.docs.map((d) => {
-          const x = d.data();
-          return { id: d.id, ...x, creadoEn: x.creadoEn?.toDate?.() ?? null };
-        })),
+        { includeMetadataChanges: true }, // para saber también cuándo se pierde y vuelve la conexión
+        (snap) => cb(
+          snap.docs.map((d) => {
+            const x = d.data();
+            return { id: d.id, ...x, creadoEn: x.creadoEn?.toDate?.() ?? null };
+          }),
+          { alDia: !snap.metadata.fromCache },
+        ),
         cbError,
       );
     },
@@ -162,6 +177,7 @@ export async function crear({ sdk } = {}) {
         F.runTransaction(db, async (tx) => {
           // 1) Lecturas (Firestore exige leer antes de escribir)
           const previo = id ? await tx.get(ref) : null;
+          if (previo && !previo.exists()) throw Object.assign(new Error('Ese jugador ya no existe'), { code: 'not-found' });
           const viejas = conLlaves && previo?.exists() ? clavesDe(previo.data()) : {};
           const llaves = {};
           if (conLlaves) {
@@ -240,7 +256,7 @@ export async function crear({ sdk } = {}) {
     /* ---------- Equipos: nombre y colores ---------- */
 
     escucharEquipos(cb, cbError) {
-      return F.onSnapshot(F.collection(db, 'equipos'), (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), cbError);
+      return enVivo(F.collection(db, 'equipos'), {}, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), cbError);
     },
 
     /** Guarda el equipo y, si cambió de nombre, lo actualiza en sus jugadores (jugadoresIds). */
@@ -275,8 +291,9 @@ export async function crear({ sdk } = {}) {
     /* ---------- Usuarios autorizados (solo administradores; lo exigen las reglas) ---------- */
 
     escucharUsuarios(cb, cbError) {
-      return F.onSnapshot(
+      return enVivo(
         F.collection(db, 'allowed'),
+        {},
         (snap) => cb(snap.docs.map((d) => {
           const x = d.data();
           return { email: d.id, nombre: x.nombre || '', admin: x.admin === true, agregadoPor: x.agregadoPor || '', agregadoEn: x.agregadoEn?.toDate?.() ?? null };
@@ -319,11 +336,16 @@ export async function crear({ sdk } = {}) {
     async leerHistorial({ objetivoId, desde = null } = {}) {
       const col = F.collection(db, 'historial');
       const TANDA = 40;
-      const snap = await F.getDocs(
-        objetivoId
-          ? F.query(col, F.where('objetivoId', '==', objetivoId), F.limit(300)) // se ordena aquí: así no hace falta crear un índice
-          : F.query(col, F.orderBy('cuando', 'desc'), ...(desde ? [F.startAfter(desde)] : []), F.limit(TANDA)),
-      );
+      const snap = await conexion.leer(async () => {
+        const s = await F.getDocs(
+          objetivoId
+            ? F.query(col, F.where('objetivoId', '==', objetivoId), F.limit(300)) // se ordena aquí: así no hace falta crear un índice
+            : F.query(col, F.orderBy('cuando', 'desc'), ...(desde ? [F.startAfter(desde)] : []), F.limit(TANDA)),
+        );
+        // Sin conexión, getDocs no falla: devuelve lo que tenga en memoria, casi siempre nada
+        if (s.metadata?.fromCache) throw Object.assign(new Error('sin conexión'), { code: 'unavailable' });
+        return s;
+      });
       const asientos = snap.docs.map((d) => ({ id: d.id, ...d.data(), cuando: d.data().cuando?.toDate?.() ?? null }));
       if (objetivoId) asientos.sort((a, b) => (b.cuando ?? 0) - (a.cuando ?? 0));
       return { asientos, cursor: !objetivoId && snap.docs.length === TANDA ? snap.docs.at(-1) : null };
@@ -334,7 +356,7 @@ export async function crear({ sdk } = {}) {
       const claves = incluirAntiguas ? [...CLAVES_FOTO, ...CLAVES_ANTIGUAS] : CLAVES_FOTO;
       const out = {};
       await Promise.all(claves.map(async (c) => {
-        const s = await F.getDoc(refFoto(id, c));
+        const s = await conexion.leer(() => F.getDoc(refFoto(id, c)));
         if (s.exists()) out[c] = s.data().data;
       }));
       return out;

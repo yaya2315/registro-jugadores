@@ -104,6 +104,28 @@ export function iniciarHistorial({ api }) {
     }
   }
 
+  /** Hubo un cambio mientras el historial está abierto: agrega arriba lo nuevo sin mover lo ya cargado. */
+  let espera;
+  function refrescar() {
+    if (!dlg.open) return;
+    clearTimeout(espera);
+    espera = setTimeout(async () => {
+      const mio = turno;
+      try {
+        const r = await api.leerHistorial({ objetivoId: objetivo?.id });
+        if (!dlg.open || mio !== turno) return;
+        const ya = new Set(asientos.map((a) => a.id));
+        const nuevos = r.asientos.filter((a) => !ya.has(a.id));
+        if (!nuevos.length) return;
+        if (nuevos.length === r.asientos.length) cursor = r.cursor; // nada en común con lo que había: se empieza de nuevo
+        asientos = nuevos.length === r.asientos.length ? r.asientos : [...nuevos, ...asientos];
+        pintar();
+      } catch (e) {
+        console.warn('Historial:', e.code || e);
+      }
+    }, 400);
+  }
+
   /** @param {{id: string, nombre: string}|null} [de]  jugador, o null para ver todo */
   function abrir(de = null) {
     objetivo = de;
@@ -125,5 +147,5 @@ export function iniciarHistorial({ api }) {
   $('#hi-mas').addEventListener('click', () => cargar(cursor));
   $('#hi-tipo').addEventListener('change', pintar);
   $('#hi-buscar').addEventListener('input', pintar);
-  return { abrir };
+  return { abrir, refrescar };
 }

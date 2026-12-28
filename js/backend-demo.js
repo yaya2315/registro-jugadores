@@ -37,8 +37,19 @@ export async function crear() {
     });
   }
   const fotosDoc = new Map(); // `${id}/${clave}` -> dataURL
+  for (const p of jugadores) fotosDoc.set(`${p.id}/${p.dui ? 'dui' : 'carnet'}_frente`, p.foto || retratoSvg('#3b2417', '#e0ac82')); // editar exige al menos una foto
   const oyentes = new Set();
-  const emitir = () => oyentes.forEach((cb) => cb(jugadores.map((p) => ({ ...p }))));
+  const avisar = () => oyentes.forEach((cb) => cb(jugadores.map((p) => ({ ...p }))));
+  // Varias pestañas en demostración comparten los datos, como si fueran dos teléfonos con la misma base
+  const canal = new BroadcastChannel('jugadores-demo');
+  const emitir = () => { avisar(); canal.postMessage({ jugadores, equipos, historial, fotos: [...fotosDoc] }); };
+  canal.onmessage = ({ data }) => {
+    ({ jugadores, equipos, historial } = data);
+    fotosDoc.clear();
+    for (const [k, v] of data.fotos) fotosDoc.set(k, v);
+    oyentesEquipos.forEach((cb) => cb(equipos.map((e) => ({ ...e }))));
+    avisar();
+  };
 
   let usuarios = [
     { email: 'demo@local', nombre: 'Tú (demostración)', admin: true, agregadoPor: '', agregadoEn: new Date() },
@@ -122,7 +133,7 @@ export async function crear() {
     async cerrarSesion() { location.reload(); },
     escuchar(cb) {
       oyentes.add(cb);
-      setTimeout(emitir, 50);
+      setTimeout(avisar, 50);
       return () => oyentes.delete(cb);
     },
     async guardar({ id, datos, fotos, usuario }) {
@@ -134,7 +145,7 @@ export async function crear() {
         if (otro) throw Object.assign(new Error('DUI o carnet repetido'), { code: 'repetido', tipo, jugadorId: otro.id });
       }
       const previo = jugadores.find((p) => p.id === nuevoId);
-      const reg = { ...previo, ...datos, id: nuevoId, creadoEn: previo?.creadoEn ?? new Date(), creadoPor: previo?.creadoPor ?? usuario };
+      const reg = { ...previo, ...datos, id: nuevoId, creadoEn: previo?.creadoEn ?? new Date(), creadoPor: previo?.creadoPor ?? usuario, actualizadoEn: new Date() };
       anotar(previo ? 'editar' : 'crear', 'jugador', nuevoId, nombreCompleto(datos), compararJugador(previo, datos, fotos));
       jugadores = previo ? jugadores.map((p) => (p.id === nuevoId ? reg : p)) : [reg, ...jugadores];
       for (const [clave, data] of Object.entries(fotos)) {
@@ -147,7 +158,7 @@ export async function crear() {
     async eliminar(id) {
       const p = jugadores.find((x) => x.id === id);
       anotar('eliminar', 'jugador', id, nombreCompleto(p), compararJugador(p, null));
-      jugadores = jugadores.filter((p) => p.id !== id);
+      if (p) jugadores = jugadores.filter((x) => x.id !== id);
       emitir();
     },
     async cargarFotos(id) {

@@ -298,11 +298,15 @@ export function iniciarCarnets({ getJugadores, equipoDe, toast }) {
   /* --- Un jugador --- */
 
   async function abrirUno(p) {
-    actual = p;
     $('#cu-estado').hidden = true;
-    const vista = $('#cu-vista');
-    vista.replaceChildren(el('p', { class: 'cargando', text: 'Preparando el carnet…' }));
+    $('#cu-vista').replaceChildren(el('p', { class: 'cargando', text: 'Preparando el carnet…' }));
     dlgUno.showModal();
+    await mostrarUno(p);
+  }
+
+  async function mostrarUno(p) {
+    actual = p;
+    const vista = $('#cu-vista');
     try {
       const canvas = await dibujarCarnet(p, equipoDe(p.equipo), opciones());
       if (actual !== p) return;
@@ -311,7 +315,7 @@ export function iniciarCarnets({ getJugadores, equipoDe, toast }) {
       vista.replaceChildren(canvas);
     } catch (e) {
       console.error(e);
-      vista.replaceChildren(el('p', { class: 'cargando', text: 'No se pudo preparar el carnet.' }));
+      if (actual === p) vista.replaceChildren(el('p', { class: 'cargando', text: 'No se pudo preparar el carnet.' }));
     }
   }
   const uno = (modo) => actual && producir(modo, agruparPorEquipo([actual]), nombreCompleto(actual), $('#cu-estado'));
@@ -322,5 +326,13 @@ export function iniciarCarnets({ getJugadores, equipoDe, toast }) {
     if (canvas) descargar(await aBlob(canvas, 'image/png'), `carnet-${archivo(nombreCompleto(actual))}.png`);
   });
 
-  return { abrirUno };
+  /** Cambió el plantel: se actualizan los equipos y los totales, y el carnet que se está viendo. */
+  function refrescar() {
+    if (dlg.open) pintar();
+    if (!dlgUno.open || !actual) return;
+    const p = getJugadores().find((x) => x.id === actual.id);
+    if (p && p !== actual) mostrarUno(p);
+  }
+
+  return { abrirUno, refrescar };
 }

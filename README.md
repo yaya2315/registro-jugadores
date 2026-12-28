@@ -16,6 +16,7 @@ Aplicación web (instalable en el celular) para registrar jugadores tomando foto
 5. Desde el plantel: búsqueda (sin importar tildes), filtros (con DUI, con carnet, falta documento, por equipo), orden, ficha completa con fotos ampliables, edición, borrado y exportación a Excel.
 6. **Imprimir planilla:** una hoja horizontal por equipo (o de todos) con foto, nombre, DUI, carnet, nacimiento, posición, camiseta y columna de firma. En el diálogo de impresión se elige «Guardar como PDF». La **ficha** de cada jugador también se imprime, con las fotos de sus documentos.
 7. **Administrar** (solo administradores): agregar o quitar usuarios, hacer a otros administradores, ver el **historial** de cambios y descargar el **respaldo completo**: un ZIP con una carpeta por jugador (su cara y las fotos de sus documentos como archivos), una tabla para Excel (`jugadores.csv`) y todos los datos (`respaldo.json`). Contiene DUI y fotos: hay que guardarlo con cuidado. Por ahora la app no tiene botón para restaurarlo.
+8. **Cambios en vivo:** lo que una persona agrega, edita o borra aparece solo en las demás pantallas (lista, ficha abierta, formulario, equipos, carnets e historial), sin recargar. `js/conexion.js` vuelve a abrir la conexión cuando el teléfono sale de la app y regresa, o si una escucha falla.
 
 Las fotos de los documentos se reducen y comprimen (JPEG) y se guardan en Firestore, así no hace falta Firebase Storage (que exige plan de pago).
 

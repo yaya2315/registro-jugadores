@@ -5,7 +5,7 @@ import { iniciarCamara } from './camara.js';
 import { girar, leerDocumento } from './lectura.js';
 import { extraerRostro } from './rostro.js';
 import { parsearLecturas, validarDUI, formatearDUI, normalizar, claveDocumento } from './parser.js';
-import { $, $$, el, DOCS, LADOS, CLAVES, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, leerFotosDe, silueta } from './util.js';
+import { $, $$, el, DOCS, LADOS, CLAVES, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, iguales, leerFotosDe, silueta } from './util.js';
 import { construirCsv, descargar } from './respaldo.js';
 import { construirPlanilla, construirFicha, imprimir } from './impresion.js';
 import { iniciarAdmin } from './admin.js';
@@ -123,21 +123,63 @@ async function iniciar() {
     equipos.escuchar();
     let primera = true;
     cancelarEscucha = api.escuchar(
-      (lista) => {
-        players = lista.map(adaptar);
-        pintarLista();
-        equipos.refrescar();
-        if (primera) {
+      (lista, { alDia = true } = {}) => {
+        avisarConexion(alDia);
+        if (!alDia && lista.length < players.length) return; // sin conexión puede venir incompleta: se deja la que ya se ve
+        const cambio = recibirJugadores(lista);
+        if (cambio || primera) pintarLista();
+        if (cambio && !primera) actualizarAbiertas();
+        if (primera && alDia) {
           primera = false;
           recuperarBorrador();
-        } else if (dlgForm.open) evaluarRepetido(); // otro teléfono pudo registrar ese DUI/carnet mientras se llenaba el formulario
+        }
       },
       (e) => {
         console.error(e);
-        toast('No se pudieron cargar los jugadores.', true);
+        toast(players.length ? 'Se perdió la conexión con los datos. Reintentando…' : 'No se pudieron cargar los jugadores. Reintentando…', true);
       },
     );
   });
+
+  /* ---------- Cambios en vivo ---------- */
+
+  /** Guarda la lista nueva. Los jugadores que no cambiaron conservan su mismo objeto. @returns {boolean} si algo cambió */
+  function recibirJugadores(lista) {
+    const antes = new Map(players.map((p) => [p.id, p]));
+    const nuevos = lista.map((x) => {
+      const p = adaptar(x);
+      const viejo = antes.get(p.id);
+      return viejo && iguales(viejo, p) ? viejo : p;
+    });
+    const cambio = nuevos.length !== players.length || nuevos.some((p, i) => p !== players[i]);
+    players = nuevos;
+    return cambio;
+  }
+
+  /** Además de la lista, se ponen al día las ventanas que estén abiertas. */
+  function actualizarAbiertas() {
+    equipos.refrescar();
+    carnets.refrescar();
+    historial.refrescar();
+    if (dlgPlanilla.open) resumenPlanilla();
+    if (dlgDetalle.open) actualizarFicha();
+    if (dlgForm.open && !guardando) {
+      if (editando) sincronizarEdicion();
+      evaluarRepetido(); // otro teléfono pudo registrar ese DUI/carnet mientras se llenaba el formulario
+    }
+  }
+
+  let esperaConexion;
+  function avisarConexion(alDia) {
+    clearTimeout(esperaConexion);
+    if (alDia) $('#sin-conexion').hidden = true;
+    else esperaConexion = setTimeout(() => { $('#sin-conexion').hidden = false; }, 4000); // un corte breve no se avisa
+  }
+
+  /** Lo recién guardado debe llegar enseguida; si no llega, la conexión se quedó muda y se vuelve a abrir. */
+  function confirmarEnLista(yaLlego) {
+    setTimeout(() => { if (usuario && !yaLlego()) api.reconectar?.(); }, 2500);
+  }
 
   /* ---------- Lista (plantel) ---------- */
 
@@ -167,6 +209,9 @@ async function iniciar() {
 
   function pintarEquipos(equipos) {
     const sel = $('#sel-equipo');
+    const pintado = JSON.stringify(equipos);
+    if (sel.dataset.pintado === pintado) return; // sin cambios: no se cierra si la persona la tiene desplegada
+    sel.dataset.pintado = pintado;
     if (filtro.equipo && !equipos.some(([k]) => k === filtro.equipo)) filtro.equipo = '';
     sel.replaceChildren(
       el('option', { value: '', text: 'Todos los equipos' }),
@@ -203,7 +248,7 @@ async function iniciar() {
       }),
     );
 
-    $('#lista').replaceChildren(...filtrados.map(crearFila));
+    ponerFilas(filtrados);
     $('#resumen').textContent = players.length
       ? `${filtrados.length} de ${players.length} jugador${players.length === 1 ? '' : 'es'}`
       : '';
@@ -212,6 +257,25 @@ async function iniciar() {
     $('#vacio-texto').textContent = players.length
       ? 'Ningún jugador coincide con tu búsqueda.'
       : 'Aún no hay jugadores. Pulsa «Nuevo jugador» y toma la foto de un DUI o carnet.';
+  }
+
+  // Solo se tocan las filas que cambiaron: así las fotos no parpadean ni se pierde el lugar al llegar un cambio.
+  const filas = new Map(); // id -> { p, nodo }
+  function ponerFilas(lista) {
+    const ul = $('#lista');
+    const visibles = new Set();
+    const nodos = lista.map((p) => {
+      let f = filas.get(p.id);
+      if (f?.p !== p) filas.set(p.id, (f = { p, nodo: crearFila(p) }));
+      visibles.add(f.nodo);
+      return f.nodo;
+    });
+    for (const n of [...ul.children]) if (!visibles.has(n)) n.remove();
+    nodos.forEach((n, i) => { if (ul.children[i] !== n) ul.insertBefore(n, ul.children[i] ?? null); });
+    if (filas.size > players.length) {
+      const ids = new Set(players.map((p) => p.id));
+      for (const id of filas.keys()) if (!ids.has(id)) filas.delete(id);
+    }
   }
 
   const chipDoc = (nombre, hay) =>
@@ -284,6 +348,9 @@ async function iniciar() {
   const dlgImg = $('#dlg-img');
   $('#version').textContent = `Versión ${VERSION}`;
   let detalleId = null;
+  let detalleP = null; // jugador tal como se ve en la ficha
+  let detalleFotos = null; // sus fotos de documentos, o null mientras cargan
+  let borrando = null; // id del que se está eliminando desde esta pantalla
 
   function abrirVisor(src, alt) {
     const img = el('img', { src, alt });
@@ -421,10 +488,35 @@ async function iniciar() {
     const p = players.find((x) => x.id === id);
     if (!p) return;
     detalleId = id;
+    detalleP = p;
+    detalleFotos = null;
     renderFicha(p, null);
     dlgDetalle.showModal();
+    await cargarFotosFicha(p);
+  }
+
+  async function cargarFotosFicha(p) {
     const { fotos } = await cargarFotosDe(p);
-    if (detalleId === id) renderFicha(p, fotos);
+    if (detalleP !== p) return; // cerraron la ficha, o cambió y ya se están cargando las nuevas
+    detalleFotos = fotos;
+    renderFicha(p, fotos);
+  }
+
+  /** Llegó un cambio con la ficha abierta. */
+  function actualizarFicha() {
+    const p = players.find((x) => x.id === detalleId);
+    if (!p) {
+      if (borrando === detalleId) return; // lo está borrando esta misma pantalla, que ya avisa
+      toast(`Otra persona eliminó a ${nombreCompleto(detalleP) || 'este jugador'}.`);
+      dlgDetalle.close();
+      return;
+    }
+    if (p === detalleP) return;
+    // Las fotos de documentos van aparte y solo cambian al guardar la ficha
+    const otrasFotos = p.actualizadoEn?.valueOf() !== detalleP.actualizadoEn?.valueOf();
+    detalleP = p;
+    renderFicha(p, detalleFotos);
+    if (otrasFotos || !detalleFotos) cargarFotosFicha(p);
   }
 
   async function imprimirFicha(p) {
@@ -443,16 +535,20 @@ async function iniciar() {
     const p = players.find((x) => x.id === detalleId);
     if (!p) return;
     if (!confirm(`¿Eliminar a ${nombreCompleto(p) || 'este jugador'}?\nSe borrarán también sus fotos y no se puede deshacer.`)) return;
+    borrando = p.id;
     try {
       await api.eliminar(p.id);
       dlgDetalle.close();
       toast('Jugador eliminado.');
+      confirmarEnLista(() => !players.some((x) => x.id === p.id));
     } catch (e) {
       console.error(e);
       toast('No se pudo eliminar.', true);
+    } finally {
+      borrando = null;
     }
   });
-  dlgDetalle.addEventListener('close', () => { detalleId = null; });
+  dlgDetalle.addEventListener('close', () => { detalleId = null; detalleP = null; detalleFotos = null; });
 
   /* ---------- Formulario ---------- */
 
@@ -555,8 +651,11 @@ async function iniciar() {
     const { porDui, porCarnet } = buscarRepetidos();
     existente = null;
     conflicto = '';
+    const eliminado = editando && !players.some((p) => p.id === editando.id);
 
-    if (porDui && porCarnet && porDui.id !== porCarnet.id) {
+    if (eliminado) {
+      conflicto = `Otra persona eliminó a ${nombreCompleto(editando) || 'este jugador'} mientras lo editabas. Ya no se puede guardar.`;
+    } else if (porDui && porCarnet && porDui.id !== porCarnet.id) {
       // Dos jugadores distintos: no hay a cuál actualizar, así que no se deja guardar.
       conflicto = `El DUI es de ${nombreCompleto(porDui)} y el carnet es de ${nombreCompleto(porCarnet)}. Son jugadores distintos: revisa los números.`;
     } else if (porDui || porCarnet) {
@@ -569,7 +668,7 @@ async function iniciar() {
       aviso.className = 'repetido error';
       aviso.replaceChildren(
         el('div', { class: 'repetido-icono', 'aria-hidden': 'true', text: '!' }),
-        el('div', { class: 'repetido-texto' }, el('strong', { text: 'No se puede repetir' }), el('p', { text: conflicto })),
+        el('div', { class: 'repetido-texto' }, el('strong', { text: eliminado ? 'Este jugador ya no existe' : 'No se puede repetir' }), el('p', { text: conflicto })),
       );
     } else if (existente) {
       const p = existente;
@@ -937,10 +1036,9 @@ async function iniciar() {
     pintarOpcionesEquipo();
     if (registro) {
       for (const [k, campo] of Object.entries(campos)) {
-        campo.value = (k === 'equipo' && registro.equipo ? opcionEquipo(registro.equipo) : registro[k]) ?? '';
-        if (campo.value) tocados.add(k);
+        campo.value = valorEnFormulario(registro, k);
+        if (registro[k]) tocados.add(k);
       }
-      if (!registro.equipo) campos.equipo.value = SIN_EQUIPO;
       if (registro.foto) retrato = { dataUrl: registro.foto, cambiada: false, manual: true };
     } else if (filtro.equipo) {
       // Si se está viendo un solo equipo, lo normal es que el nuevo jugador sea de ese.
@@ -977,6 +1075,55 @@ async function iniciar() {
   }
 
   $('#btn-nuevo').addEventListener('click', () => abrirFormulario());
+
+  /** Cómo se ve en el formulario ese dato del jugador. */
+  const valorEnFormulario = (p, k) => (k !== 'equipo' ? p[k] ?? '' : p.equipo ? opcionEquipo(p.equipo) : SIN_EQUIPO);
+
+  /**
+   * Otra persona cambió al jugador que se está editando: se ponen al día los datos que aquí no se han tocado,
+   * para no deshacer su cambio al guardar. Lo que ya se modificó en este formulario se respeta.
+   */
+  async function sincronizarEdicion() {
+    const antes = editando;
+    const ahora = players.find((p) => p.id === antes.id);
+    if (!ahora || ahora === antes) return; // si lo borraron, avisa evaluarRepetido
+    let cambios = 0;
+    pintarOpcionesEquipo();
+    for (const [k, campo] of Object.entries(campos)) {
+      const [viejo, nuevo] = [valorEnFormulario(antes, k), valorEnFormulario(ahora, k)];
+      if (viejo === nuevo || campo.value !== viejo) continue;
+      campo.value = nuevo;
+      if (ahora[k]) tocados.add(k);
+      marcarDudoso(k, false);
+      cambios++;
+    }
+    if ((antes.foto || '') !== (ahora.foto || '') && !retrato?.cambiada && !!retrato === !!antes.foto) {
+      retrato = ahora.foto ? { dataUrl: ahora.foto, cambiada: false, manual: true } : null;
+      cambios++;
+    }
+    editando = ahora;
+    // El punto de partida pasa a ser lo nuevo: "sin guardar" es solo lo que se cambió aquí
+    const base = JSON.parse(inicial);
+    base[0] = Object.keys(campos).map((k) => valorEnFormulario(ahora, k));
+    inicial = JSON.stringify(base);
+    pintarRetrato();
+    validarDuiUI();
+    actualizarMarcas();
+    if (cambios) toast('Otra persona cambió a este jugador. Se actualizaron los datos que no habías tocado.');
+
+    if (antes.actualizadoEn?.valueOf() === ahora.actualizadoEn?.valueOf()) return;
+    const { fotos } = await cargarFotosDe(ahora);
+    if (editando !== ahora || !dlgForm.open) return;
+    for (const c of CLAVES) {
+      if (fotos[c]) guardadas.add(c);
+      else guardadas.delete(c);
+      if (fotosDoc[c]?.cambiada || quitadas.has(c) || fotosDoc[c]?.dataUrl === fotos[c]) continue;
+      if (fotos[c]) fotosDoc[c] = { dataUrl: fotos[c], cambiada: false };
+      else delete fotosDoc[c];
+      pintarSlot(c);
+    }
+    actualizarMarcas();
+  }
 
   /* --- No perder lo escrito: borrador y aviso al salir --- */
 
@@ -1156,6 +1303,11 @@ async function iniciar() {
       const resultado = await api.guardar({ id: editando?.id ?? existente?.id, datos, fotos, usuario: usuario.email, borrarAntiguas: !!editando?.tipo });
       cerrarFormulario();
       toast(actualizando ? 'Ficha actualizada. No se creó otro jugador.' : editando ? 'Cambios guardados.' : 'Jugador guardado.');
+      const { id } = resultado;
+      confirmarEnLista(() => {
+        const p = players.find((x) => x.id === id);
+        return !!p && Object.keys(datos).every((k) => (p[k] ?? '') === datos[k]);
+      });
       if ((resultado?.sinLlaves || resultado?.sinHistorial) && usuario.admin) {
         // Solo a los administradores: son quienes pueden publicar las reglas en Firebase.
         toast('Guardado, pero sin anotarlo en el historial: falta publicar las reglas nuevas de Firebase (firestore.rules).', true);
@@ -1169,7 +1321,9 @@ async function iniciar() {
         evaluarRepetido();
       } else {
         errorForm(
-          e.code === 'permission-denied'
+          e.code === 'not-found'
+            ? 'Otra persona eliminó a este jugador. Ya no se puede guardar.'
+            : e.code === 'permission-denied'
             ? 'No tienes permiso para guardar. Vuelve a iniciar sesión.'
             : 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.',
         );
