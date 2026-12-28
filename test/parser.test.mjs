@@ -100,6 +100,22 @@ assert.deepEqual(fechasExactas('11/05/2023'), []);
 assert.deepEqual(masVotado(['MUÑOZ PENATE', 'MUNOZ PEÑATE', 'OTRA']), { valor: 'MUÑOZ PEÑATE', seguro: true });
 assert.deepEqual(masVotado(['JOSÉ AN TONIO', 'JOSÉ ANTONIO', 'JOSE ANTONIO']), { valor: 'JOSÉ ANTONIO', seguro: true });
 assert.equal(parsearDocumento('DUI', nuevo('HERNANDEZDE LAO', 'ANA')).apellidos, 'Hernandez De La O');
+// Lecturas con posiciones: la etiqueta mal leída no debe hacer perder el primer apellido, ni dejarlo vacío
+{
+  const fila = (y, ...ps) => { const palabras = ps.map(([t, x0, conf = 95]) => ({ t, conf, x0, x1: x0 + t.length * 12, y0: y, y1: y + 20 })); return { texto: ps.map((p) => p[0]).join(' '), x0: palabras[0].x0, x1: palabras.at(-1).x1, y0: y, y1: y + 20, palabras }; };
+  const leer = (...lineas) => { const p = { texto: lineas.map((l) => l.texto).join('\n'), lineas }; return parsearLecturas('DUI', [{ pasadas: [p, p], numeros: [], fechas: [] }]); };
+  const nombres = [fila(80, ['Nombres/', 100], ['Given', 210], ['names', 280]), fila(110, ['WILLIAM', 100], ['ERNESTO', 200])];
+  const a = leer(fila(10, ['Apeibdos/', 100, 27], ['Sumame', 220, 90]), fila(40, ['VÁSQUEZ', 100, 55], ['QUINTANILLA', 200]), ...nombres);
+  assert.equal(a.apellidos, 'Vásquez Quintanilla');
+  assert.equal(a.nombres, 'William Ernesto');
+  const b = leer(fila(0, ['EL', 100], ['SALVADOR', 140]), fila(40, ['HERNÁNDEZ', 100], ['DE', 220], ['LA', 250], ['O', 280]), ...nombres);
+  assert.equal(b.apellidos, 'Hernández De La O');
+  const c = leer(fila(10, ['Apellidos/', 100], ['Surname', 230]), fila(40, ['VÁSQUEZ', 100, 12], ['QUINTANILLA', 200]), ...nombres);
+  assert.ok(c.dudosos.includes('apellidos'), 'si se pierde una palabra, se avisa');
+  assert.equal(leer(fila(20, ['EL', 100], ['SALVADOR', 140]), ...nombres).apellidos, '', 'el encabezado no es un apellido');
+}
+assert.equal(parsearDocumento('DUI', nuevo('HERNANDEZDELAO', 'ANA')).apellidos, 'Hernandez De La O');
+assert.equal(parsearDocumento('DUI', nuevo('FLORES DE LA ROSA', 'ANA')).apellidos, 'Flores De La Rosa');
 assert.equal(duiCreible('117052023'), false);
 // Zona codificada del reverso
 r = parsearDocumento('DUI', 'IDSLV054821351<<<<<<<<<<<<<<<<\n8703184M3105105SLV<<<<<<<<<<<0\nMUNOZ<PENATE<<JOSE<ANTONIO<<<<');

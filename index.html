@@ -182,7 +182,7 @@
         <!-- Lo primero: la foto del documento, que llena lo demás -->
         <section class="bloque" aria-label="Documentos">
           <h3>Foto del DUI o carnet</h3>
-          <p class="ayuda">Empieza por aquí: los datos y la foto del jugador se llenan solos. Acerca el documento hasta que llene la foto y evita los reflejos. <strong>Revisa</strong> los datos antes de guardar.</p>
+          <p class="ayuda">Empieza por aquí: los datos y la foto del jugador se llenan solos. Pon el documento dentro del marco y evita los reflejos. <strong>Revisa</strong> los datos antes de guardar.</p>
           <fieldset class="segmentado">
             <legend class="sr">Documento a registrar</legend>
             <label id="seg-dui"><input type="radio" name="doc" value="dui" checked><span>DUI</span></label>
@@ -484,6 +484,32 @@
       <ul id="hi-lista" class="hist-lista"></ul>
       <button id="hi-mas" type="button" class="btn secundario" hidden>Ver más antiguos</button>
     </div>
+  </dialog>
+
+  <!-- Cámara con el marco del documento -->
+  <dialog id="dlg-camara" class="camara" aria-labelledby="cam-titulo">
+    <header class="cam-cab">
+      <h2 id="cam-titulo">DUI, frente</h2>
+      <button type="button" class="btn cam-btn" data-cerrar>Cerrar</button>
+    </header>
+    <div class="cam-escena">
+      <video playsinline muted autoplay></video>
+      <div class="cam-marco" hidden>
+        <div class="cam-silueta" aria-hidden="true">Foto</div>
+      </div>
+      <div id="cam-error" class="cam-error" role="alert" hidden><p></p></div>
+    </div>
+    <footer class="cam-pie">
+      <p class="cam-ayuda">Llena el marco con el documento, sin reflejos, y mantén quieto el teléfono.</p>
+      <div class="cam-botones">
+        <div class="cam-lado">
+          <button id="cam-luz" type="button" class="btn cam-btn" aria-pressed="false" hidden>Luz</button>
+          <button id="cam-giro" type="button" class="btn cam-btn" hidden>Vertical</button>
+        </div>
+        <button id="cam-foto" type="button" class="cam-disparo" aria-label="Tomar foto" disabled></button>
+        <div class="cam-lado"><button id="cam-normal" type="button" class="btn cam-btn">Cámara normal</button></div>
+      </div>
+    </footer>
   </dialog>
 
   <!-- Aviso antes de perder lo escrito -->

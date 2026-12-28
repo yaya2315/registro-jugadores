@@ -7,7 +7,7 @@
 //
 // Medidas "en caras": 1 = el ancho del cuadro de la cara, con el origen en su centro.
 
-import { duiCreible, fechasExactas, lineasDe, masVotado, numerosDUI } from './parser.js';
+import { duiCreible, fechasExactas, lineasDe, numerosDUI } from './parser.js';
 import { reconocer } from './ocr.js';
 import { buscarRostro } from './rostro.js';
 
@@ -224,9 +224,11 @@ async function leerDuiFrente(foto, marco, avisar) {
   avisar('texto', 0.4);
   await leer(ZONA_DATOS, PX_DATOS * 0.8, { canal: 'luz' }, '4');
   avisar('texto', 0.6);
-  if (!coinciden(pasadas)) {
+  // Con pocos puntos de imagen la tilde de la Ñ se pierde: se mira otra vez con más contraste
+  const revisarEnie = marco.lado < 220 && lineasDe.posibleEnie(pasadas);
+  if (revisarEnie || !lineasDe.coinciden(pasadas)) {
     await leer(ZONA_DATOS, PX_DATOS, { binario: true }, '6');
-    if (!coinciden(pasadas)) await leer(ZONA_DATOS, PX_DATOS * 1.3, {}, '11');
+    if (!lineasDe.coinciden(pasadas)) await leer(ZONA_DATOS, PX_DATOS * 1.3, {}, '11');
   }
 
   avisar('numeros', 0.7);
@@ -236,12 +238,6 @@ async function leerDuiFrente(foto, marco, avisar) {
   let fechas = await leerFecha(foto, marco, zona ?? ZONA_FECHA);
   if (!fechas.length && zona) fechas = await leerFecha(foto, marco, ZONA_FECHA);
   return { pasadas, numeros, fechas };
-}
-
-/** ¿Dos lecturas dan los mismos nombres y apellidos? */
-function coinciden(pasadas) {
-  const campos = pasadas.map((p) => lineasDe.campos(p.lineas));
-  return ['apellidos', 'nombres'].every((k) => masVotado(campos.map((c) => c[k])).seguro);
 }
 
 /** Reverso, carnets y documentos sin cara: se lee la foto completa, ya derecha. */

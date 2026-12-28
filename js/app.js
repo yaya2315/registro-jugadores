@@ -1,6 +1,7 @@
 import { VERSION } from './instalar.js';
 import { CONFIGURADO } from './firebase-config.js';
 import { procesarFoto, cargarCanvas, comprimir, recorteCentrado } from './images.js';
+import { iniciarCamara } from './camara.js';
 import { girar, leerDocumento } from './lectura.js';
 import { extraerRostro } from './rostro.js';
 import { parsearLecturas, validarDUI, formatearDUI, normalizar, claveDocumento } from './parser.js';
@@ -597,6 +598,8 @@ async function iniciar() {
 
   /* --- Fotos de documentos --- */
 
+  const tomarDocumento = iniciarCamara();
+
   function crearSlot(doc, lado) {
     const clave = `${doc}_${lado}`;
     const inCam = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
@@ -609,6 +612,13 @@ async function iniciar() {
         if (archivo) await alElegirFoto(clave, archivo);
       });
     }
+    const tomar = () => tomarDocumento({
+      titulo: `${DOCS[doc]}, ${lado}`,
+      doc,
+      lado,
+      alTomar: (archivo) => { if (dlgForm.open) alElegirFoto(clave, archivo); },
+      camaraNormal: () => inCam.click(),
+    });
     quitar.addEventListener('click', () => {
       if (guardadas.has(clave)) quitadas.add(clave);
       delete fotosDoc[clave];
@@ -620,7 +630,9 @@ async function iniciar() {
       'div',
       { class: 'foto', 'data-clave': clave },
       el('div', { class: 'foto-marco' }, el('span', { class: 'foto-vacio', text: lado === 'frente' ? 'Frente' : 'Reverso' })),
-      el('div', { class: 'foto-acciones' }, el('label', { class: `btn ${lado === 'frente' ? 'primario' : 'secundario'} peq` }, 'Tomar foto', inCam), el('label', { class: 'btn texto peq' }, 'Galería', inGal), quitar),
+      el('div', { class: 'foto-acciones' }, 
+        el('button', { type: 'button', class: `btn ${lado === 'frente' ? 'primario' : 'secundario'} peq`, onclick: tomar }, 'Tomar foto'), inCam,
+         el('label', { class: 'btn texto peq' }, 'Galería', inGal), quitar),
     );
   }
 

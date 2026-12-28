@@ -634,3 +634,41 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .ojo:focus-visible { outline: 2px solid var(--verde); outline-offset: -2px; }
 .ojo-raya { display: none; }
 .ojo[aria-pressed="true"] .ojo-raya { display: inline; }
+
+/* ---------- Cámara con el marco del documento ---------- (siempre oscura: así se ve mejor el encuadre) */
+.camara { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #0c0f0a; color: #f0f2ea; }
+.camara[open] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+.camara::backdrop { background: #0c0f0a; }
+.cam-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: max(10px, env(safe-area-inset-top)) 16px 10px; }
+.cam-cab h2 { font-family: var(--titulares); font-size: 1.5rem; font-weight: 700; text-transform: uppercase; line-height: 1; }
+.cam-btn { background: #1d2218; color: #f0f2ea; border-color: #3a4231; padding: 8px 12px; line-height: 1.1; }
+.cam-btn[aria-pressed="true"] { background: #8cc063; color: #0f1509; border-color: #8cc063; }
+.cam-escena { position: relative; overflow: hidden; background: #000; }
+.cam-escena video { position: absolute; max-width: none; }
+.cam-marco { position: absolute; border: 3px solid #8cc063; border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .6); pointer-events: none; }
+.cam-silueta { display: none; position: absolute; left: 5%; top: 18%; width: 34%; height: 57%; border: 2px dashed rgba(255, 255, 255, .7); border-radius: 6px; color: #fff; font-size: .8rem; font-weight: 650; line-height: 1; padding: 6px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.cam-marco.con-silueta .cam-silueta { display: block; }
+.cam-error { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: #0c0f0a; }
+.cam-error p { margin: 0; max-width: 36ch; }
+.cam-pie { display: grid; gap: 12px; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); }
+.cam-ayuda { margin: 0; text-align: center; font-size: .95rem; }
+.cam-botones { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.cam-lado { display: flex; flex-wrap: wrap; gap: 8px; }
+.cam-lado:last-child { justify-content: flex-end; }
+.cam-disparo { width: 68px; height: 68px; border-radius: 50%; border: 4px solid #0c0f0a; outline: 3px solid #fff; background: #fff; cursor: pointer; }
+.cam-disparo:active { background: #8cc063; }
+.cam-disparo:focus-visible { outline-color: #8cc063; }
+.cam-disparo[disabled] { opacity: .4; }
+.camara.con-error :is(.cam-disparo, .cam-ayuda, #cam-giro) { visibility: hidden; }
+.camara.con-error #cam-normal { background: #8cc063; color: #0f1509; border-color: #8cc063; }
+/* Teléfono acostado: los botones van al lado para no quitarle alto a la imagen */
+@media (orientation: landscape) and (max-height: 520px) {
+  .camara[open] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 176px; }
+  .cam-escena { grid-area: 1 / 1 / 3 / 2; }
+  .cam-cab { grid-area: 1 / 2; padding-right: max(12px, env(safe-area-inset-right)); padding-left: 12px; }
+  .cam-cab h2 { font-size: 1.15rem; }
+  .cam-pie { grid-area: 2 / 2; align-content: center; padding: 8px max(12px, env(safe-area-inset-right)) 12px 12px; }
+  .cam-ayuda { font-size: .85rem; }
+  .cam-botones { grid-template-columns: 1fr; justify-items: center; }
+  .cam-lado, .cam-lado:last-child { justify-content: center; }
+}

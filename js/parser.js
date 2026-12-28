@@ -216,20 +216,22 @@ function limpiarPalabra(t) {
   return s.replace(/[^\p{L}'-]/gu, '').replace(/^['-]+|['-]+$/g, '');
 }
 
-/** Palabras de una línea que forman un nombre, a partir de donde empieza la columna. */
+/** Palabras de una línea que forman un nombre, a partir de donde empieza la columna. `parcial`: se descartó alguna que parecía parte. */
 function valorDeLinea(palabras, { x0, mixto }) {
   const salida = [];
+  salida.parcial = false;
   let anterior = null;
   for (const p of palabras) {
     const t = /^[0QC]$/.test(p.t) && salida.at(-1)?.t === 'LA' ? 'O' : limpiarPalabra(p.t);
     const alto = p.y1 != null ? p.y1 - p.y0 : 0;
-    if (alto && x0 != null && p.x0 < x0 - alto * 1.2) continue; // manchas a la izquierda de la columna
+    const pareceNombre = t.length > 2 && esMayusculas(t);
+    if (alto && x0 != null && p.x0 < x0 - alto * 1.2) { salida.parcial ||= pareceNombre; continue; } // manchas a la izquierda de la columna
     if (alto && anterior && p.x0 - anterior.x1 > alto * 2.5) break; // ya es otra columna
-    if (!t || p.conf < 30) continue;
+    if (!t || p.conf < 30) { salida.parcial ||= pareceNombre; continue; }
     if (!mixto && !esMayusculas(t)) { if (salida.length) break; continue; }
     if (t.length < 2 && !PARTICULAS.has(t.toUpperCase())) continue;
     if (t.length === 2 && !PARTICULAS.has(t.toUpperCase()) && p.conf < 75) continue;
-    salida.push({ t: t.toLocaleUpperCase('es'), conf: p.conf });
+    salida.push({ t: t.toLocaleUpperCase('es'), conf: p.conf, x0: p.x0 });
     anterior = p;
   }
   // Una letra suelta al final es ruido, menos en el apellido "De la O"
@@ -238,7 +240,7 @@ function valorDeLinea(palabras, { x0, mixto }) {
 }
 
 // Espacios que el OCR se come: "HERNANDEZDE LAO" -> "HERNANDEZ DE LA O"
-const arreglos = (s) => s.replace(/(\p{L}{3}[ZS])DE (?=LA|EL|LOS)/gu, '$1 DE ').replace(/\bDELAO\b/g, 'DE LA O').replace(/\bDE LAO\b/g, 'DE LA O').replace(/\bDELA O\b/g, 'DE LA O').replace(/\bDE LA 0\b/g, 'DE LA O');
+const arreglos = (s) => s.replace(/(\p{L}{3}[ZS]) ?DE ?LA ?O\b/gu, '$1 DE LA O').replace(/(\p{L}{3}[ZS])DE (?=LA|EL|LOS)/gu, '$1 DE ').replace(/\bDELAO\b/g, 'DE LA O').replace(/\bDE LAO\b/g, 'DE LA O').replace(/\bDELA O\b/g, 'DE LA O').replace(/\bDE LA 0\b/g, 'DE LA O');
 
 /** Une en una sola fila lo que el OCR separó ("NOMBRES:" por un lado y "LUIS" por otro) y ordena de arriba a abajo. */
 function enFilas(lineas) {
@@ -254,9 +256,24 @@ function enFilas(lineas) {
   return filas;
 }
 
-/** Apellidos, nombres y equipo de una lectura. */
-function camposDe(lineas) {
-  const salida = { apellidos: '', nombres: '', equipo: '' };
+/** Dónde empieza la columna: la etiqueta reconocida puede no ser la primera ("Apeibdos/ Surname"), así que se sigue hacia la izquierda. */
+function inicioColumna(palabras, k) {
+  let i = k;
+  while (i > 0) {
+    const [a, b] = [palabras[i - 1], palabras[i]];
+    if (a.y0 == null || limpiarPalabra(a.t).length < 4 || b.x0 - a.x1 > (b.y1 - b.y0) * 2) break;
+    i--;
+  }
+  return palabras[i].x0;
+}
+
+/**
+ * Apellidos, nombres y equipo de una lectura. `parciales`: los que quedaron con alguna palabra fuera.
+ * `dui`: en el DUI los apellidos siempre van justo encima de "Nombres / Given names"; si su etiqueta no se
+ * entendió, se toman de ahí.
+ */
+function camposDe(lineas, { dui = false } = {}) {
+  const salida = { apellidos: '', nombres: '', equipo: '', parciales: [] };
   const marcadas = enFilas(lineas).map((l) => ({ ...l, etiquetas: l.palabras.map((p) => etiquetaDe(p.t)) }));
   for (let i = 0; i < marcadas.length; i++) {
     const l = marcadas[i];
@@ -264,7 +281,7 @@ function camposDe(lineas) {
     if (k < 0) continue;
     const campo = l.etiquetas[k];
     if (salida[campo] || (campo === 'nombres' && l.etiquetas.includes('apellidos') && l.etiquetas.indexOf('apellidos') < k)) continue;
-    const poner = (v) => { salida[campo] = arreglos(v.map((p) => p.t).join(' ')); };
+    const poner = (v, c = campo) => { salida[c] = arreglos(v.map((p) => p.t).join(' ')); if (v.parcial) salida.parciales.push(c); };
     // En la misma línea, después de la última etiqueta: "NOMBRE: Luis Alberto"
     const ultima = l.etiquetas.findLastIndex((e) => e);
     const eti = l.palabras[ultima];
@@ -273,7 +290,16 @@ function camposDe(lineas) {
     const mismo = valorDeLinea(lejos ? [] : alLado, { mixto: /:\s*$/.test(l.palabras[ultima].t) });
     if (mismo.length && mismo.some((p) => p.t.length > 2)) { poner(mismo); continue; }
     // Debajo, hasta la siguiente etiqueta
-    const x0 = l.palabras[k].x0;
+    const x0 = inicioColumna(l.palabras, k);
+    if (dui && campo === 'nombres' && !salida.apellidos && l.y0 != null) {
+      for (let j = i - 1; j >= Math.max(0, i - 2); j--) {
+        if (marcadas[j].etiquetas.some((e) => e)) break;
+        const v = valorDeLinea(marcadas[j].palabras, { x0, mixto: false });
+        const alineada = v.length && v.every((p) => p.conf >= 80) && Math.abs(v[0].x0 - x0) < (l.y1 - l.y0) * 2;
+        const encabezado = v.some((p) => distancia(normalizar(p.t), 'SALVADOR', 2) <= 2); // "República de El Salvador"
+        if (alineada && !encabezado && v.some((p) => p.t.length > 2)) { poner(v, 'apellidos'); break; }
+      }
+    }
     for (let j = i + 1; j <= i + 2 && j < marcadas.length; j++) {
       if (marcadas[j].etiquetas.some((e) => e)) break;
       const v = valorDeLinea(marcadas[j].palabras, { x0, mixto: false });
@@ -286,8 +312,23 @@ function camposDe(lineas) {
 const desdeTexto = (texto) => String(texto || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
   .map((s) => ({ texto: s, palabras: s.replace(/\//g, ' / ').split(/\s+/).map((t) => ({ t, conf: 90 })) }));
 
+/** El dato más repetido entre las lecturas completas; las que perdieron una palabra solo cuentan si no hay otra. */
+function votarCampo(campos, k) {
+  const v = masVotado(campos.map((c) => (c.parciales.includes(k) ? '' : c[k])));
+  return v.valor ? v : { valor: masVotado(campos.map((c) => c[k])).valor, seguro: false };
+}
+
 export const lineasDe = {
-  campos: camposDe,
+  /** ¿Hay apellidos con una N entre vocales y ninguna Ñ? Puede ser una Ñ que perdió la tilde ("MUNOZ"). */
+  posibleEnie: (pasadas) => {
+    const a = pasadas.map((p) => camposDe(p.lineas, { dui: true }).apellidos).join(' ').normalize('NFC');
+    return !a.includes('Ñ') && /[AEIOU]N[AEIOU]/.test(normalizar(a));
+  },
+  /** ¿Las lecturas del frente de un DUI coinciden en nombres y apellidos? */
+  coinciden: (pasadas) => {
+    const campos = pasadas.map((p) => camposDe(p.lineas, { dui: true }));
+    return ['apellidos', 'nombres'].every((k) => votarCampo(campos, k).seguro);
+  },
   hayDatos: (pasadas) => pasadas.some((p) => { const c = camposDe(p.lineas); return c.apellidos || c.nombres; }),
 };
 
@@ -361,10 +402,10 @@ export function masVotado(valores) {
  */
 export function parsearLecturas(tipo, lecturas) {
   const pasadas = lecturas.flatMap((l) => l.pasadas ?? []);
-  const campos = pasadas.map((p) => camposDe(p.lineas));
+  const campos = pasadas.map((p) => camposDe(p.lineas, { dui: tipo === 'DUI' }));
   const mrz = pasadas.map((p) => parsearMRZ(p.texto));
   const elegir = (k) => {
-    const v = masVotado(campos.map((c) => c[k]));
+    const v = votarCampo(campos, k);
     const codificado = masVotado(mrz.map((c) => c[k] ?? '')).valor;
     if (!v.valor) return { valor: codificado, seguro: false };
     return { valor: v.valor, seguro: v.seguro || normalizar(v.valor) === codificado };
