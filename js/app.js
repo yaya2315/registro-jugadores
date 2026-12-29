@@ -8,6 +8,8 @@ import { parsearLecturas, validarDUI, formatearDUI, normalizar, claveDocumento }
 import { $, $$, el, DOCS, ladosDe, CLAVES, tituloFoto, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, iguales, leerFotosDe, aFecha, plural, versionFoto } from './util.js';
 import { ESTADOS, esJugador, estadoDe, inscritos, leerCodigo, mismoEquipo, motivoEdad, motivoNoEntra, ocupados, prefijoCodigo, problemas, siguienteNumero, tieneFoto } from './reglas.js';
 import { datosFicha } from './ficha.js';
+import { leerManuscrito } from './manuscrita.js';
+import { leerEnlace, marcaDe, revisarMarca } from './marca.js';
 import { construirCsv, descargar } from './respaldo.js';
 import { construirActa, construirPlanilla, construirFicha, imprimir } from './impresion.js';
 import { iniciarAdmin } from './admin.js';
@@ -102,7 +104,8 @@ async function iniciar() {
   const torneo = iniciarTorneo({ api, toast, alCambiar: () => { equipos.refrescar(); alCambiarAlgo(); } });
   const { ajustes } = torneo;
   const equipos = iniciarEquipos({ api, getJugadores: () => players, getAjustes: ajustes, toast, alCambiar: alCambiarAlgo, verPlantilla: (e) => plantilla.abrir(e) });
-  const carnets = iniciarCarnets({ api, getJugadores: () => players, getAjustes: ajustes, retratos, equipoDe: equipos.equipoDe, toast });
+  const getClave = () => api.claveCarnets(!!usuario?.admin);
+  const carnets = iniciarCarnets({ api, getClave, getJugadores: () => players, getAjustes: ajustes, retratos, equipoDe: equipos.equipoDe, toast });
   const plantilla = iniciarPlantilla({
     api, getUsuario: () => usuario, getJugadores: () => players, getAjustes: ajustes, retratos, toast,
     abrirJugador: (id) => abrirDetalle(id),
@@ -148,6 +151,7 @@ async function iniciar() {
           primera = false;
           recuperarBorrador().then(abrirDelEnlace);
           ponerCodigosQueFaltan();
+          if (user.admin) getClave().catch((e) => console.warn('Clave de los carnets:', e.code || e)); // la primera vez, la crea
         }
       },
       (e) => {
@@ -157,16 +161,47 @@ async function iniciar() {
     );
   });
 
-  /** El QR del carnet trae ?c=QC017: abre la ficha de ese jugador. */
+  /** El QR del carnet trae ?c=QC017.7KM2PX: abre la ficha de ese jugador y dice si el carnet es legítimo. */
   function abrirDelEnlace() {
     const q = new URLSearchParams(location.search);
-    const codigo = leerCodigo(q.get('c') || '');
+    const enlace = leerEnlace(q.get('c'));
+    const codigo = leerCodigo(enlace.codigo);
     if (!codigo) return;
     q.delete('c');
     history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '')); // al recargar ya no se vuelve a abrir
     const p = players.find((x) => x.codigo === codigo);
-    if (!p) toast(`No hay ningún jugador con el código ${codigo}.`, true);
-    else if (!dlgForm.open) abrirDetalle(p.id);
+    if (!p) return toast(`Carnet no reconocido: no hay ningún jugador con el código ${codigo}.`, true);
+    if (dlgForm.open) return;
+    abrirDetalle(p.id);
+    revisarCarnet(p, enlace.marca);
+  }
+
+  let revisado = null; // { id, resultado } del carnet que se acaba de escanear
+  async function revisarCarnet(p, marca) {
+    let resultado;
+    try {
+      const clave = await getClave();
+      if (!clave) return;
+      resultado = await revisarMarca(clave, p, ajustes(), marca);
+    } catch (e) {
+      console.warn('Carnet:', e.code || e);
+      resultado = 'sin-revisar';
+    }
+    revisado = { id: p.id, resultado };
+    if (detalleP?.id === p.id) renderFicha(detalleP, detalleFotos);
+  }
+  const CARNET = {
+    vigente: ['ok', 'Carnet legítimo', 'Lo hizo esta app y sus datos están al día. Compara la foto con la persona.'],
+    anterior: ['aviso', 'Carnet legítimo, pero anterior', 'Lo hizo esta app, y después cambió algún dato, la foto o el equipo. Conviene imprimirlo otra vez.'],
+    falso: ['error', 'Carnet no legítimo', 'Su marca no coincide con ningún carnet que esta app haya hecho para este jugador.'],
+    'sin-marca': ['error', 'Carnet sin marca', 'No trae la marca de seguridad: es de una versión anterior o no salió de esta app.'],
+    'sin-revisar': ['aviso', 'No se pudo revisar el carnet', 'Revisa tu conexión y vuelve a escanearlo.'],
+  };
+  function avisoCarnet(p) {
+    if (revisado?.id !== p.id) return null;
+    const [tono, titulo, texto] = CARNET[revisado.resultado];
+    const estado = estadoDe(p) === 'activo' ? '' : ` Ojo: ahora está ${estadoDe(p) === 'baja' ? `de baja en ${p.equipo}` : 'sin equipo'}.`;
+    return el('div', { class: `carnet-aviso ${tono}`, role: 'status' }, el('strong', { text: titulo }), el('p', { text: texto + (revisado.resultado === 'falso' ? '' : estado) }));
   }
 
   /** Los registrados antes de que hubiera códigos reciben el suyo, por orden de llegada. */
@@ -476,6 +511,18 @@ async function iniciar() {
     return e && el('button', { type: 'button', class: 'btn secundario', text: 'Ver su equipo', onclick: () => { dlgDetalle.close(); plantilla.abrir(e); } });
   }
 
+  /** Marca que debe traer el carnet de ese jugador en el QR y, escondida, en el reverso. */
+  const marcas = new WeakMap();
+  async function ponerMarca(p) {
+    if (marcas.has(p) || !esJugador(p) || estadoDe(p) !== 'activo') return;
+    try {
+      const clave = await getClave();
+      if (!clave) return;
+      marcas.set(p, await marcaDe(clave, p, ajustes()));
+      if (detalleP === p) renderFicha(p, detalleFotos);
+    } catch (e) { console.warn('Marca:', e.code || e); }
+  }
+
   function renderFicha(p, fotos) {
     const e = edad(p.fechaNacimiento);
     const estado = estadoDe(p);
@@ -489,6 +536,7 @@ async function iniciar() {
       ['Notas', p.notas],
       ['Inscrito', estado === 'activo' ? cuando(p.inscritoEn) : ''],
       ['De baja', estado === 'baja' ? cuando(p.bajaEn) : ''],
+      ['Marca del carnet', marcas.get(p) ?? ''],
       ['Carnet impreso', p.carnetDe ? cuando(p.carnetEn) : ''],
       ['Registrado', cuando(p.creadoEn)],
     ].filter(([, v]) => v);
@@ -510,6 +558,7 @@ async function iniciar() {
     }
 
     $('#det-contenido').replaceChildren(...[
+      avisoCarnet(p),
       el(
         'div',
         { class: 'ficha-cab' },
@@ -549,7 +598,9 @@ async function iniciar() {
     detalleP = p;
     detalleFotos = null;
     renderFicha(p, null);
+    if (revisado?.id !== id) revisado = null;
     if (!dlgDetalle.open) dlgDetalle.showModal();
+    ponerMarca(p);
     await cargarFotosFicha(p);
   }
 
@@ -949,10 +1000,41 @@ async function iniciar() {
     const faltan = [[NUMERO[doc], NOMBRE_NUMERO[doc]], ['nombres', 'los nombres'], ['apellidos', 'los apellidos'], ['fechaNacimiento', 'la fecha de nacimiento']]
       .filter(([k]) => !campos[k].value.trim()).map(([, t]) => t);
     if (ocrOk && leyoDatos && faltan.length) msg = `No se alcanzó a leer ${faltan.join(', ')}. Toma otra foto más cerca y sin reflejos, o escríbelo a mano.`;
-    if (doc === 'ficha' && partes.length) msg = 'Ficha leída. Escribe el nombre como aparece en el recorte y revisa los números.';
+    if (doc === 'ficha' && partes.length) msg = 'Se leyó lo impreso de la ficha. Ahora se lee la letra a mano…';
     if (conflicto) msg = conflicto;
     else if (existente) msg = `Este jugador ya está registrado (${nombreCompleto(existente)}). Si guardas, se actualiza su ficha; no se crea otro.`;
     toast(msg, Boolean(conflicto) || (!partes.length && !existente));
+    if (doc === 'ficha' && ocrOk) await leerLetra(clave);
+  }
+
+  /** Segunda parte de la ficha: lo escrito a mano. Tarda más, así que se puede seguir llenando mientras tanto. */
+  async function leerLetra(clave) {
+    const mia = fotosDoc[clave];
+    const lectura = textos[clave];
+    const sigue = () => dlgForm.open && fotosDoc[clave] === mia && textos[clave] === lectura;
+    const leidos = [];
+    try {
+      await leerManuscrito(lectura, {
+        jugadores: players,
+        equipos: equiposActuales().map(([, nombre]) => nombre),
+        sigue,
+        progreso: (texto, parte) => { if (sigue()) estadoOcr(true, texto, parte); },
+        avisar: (dato, otras) => {
+          if (!sigue()) return;
+          lectura.mano = { ...lectura.mano, ...dato };
+          lectura.otras = { ...lectura.otras, ...otras };
+          leidos.push(...Object.keys(dato));
+          aplicarOcr('ficha');
+          anotarBorrador(true);
+        },
+      });
+      if (sigue()) toast(existente ? `Este jugador ya está registrado (${nombreCompleto(existente)}). Si guardas, se actualiza su ficha.` : leidos.length ? 'Letra a mano leída. Puede tener errores: compara cada dato con lo escrito.' : 'No se entendió la letra a mano. Escribe los datos como aparecen en los recortes.');
+    } catch (e) {
+      console.error(e);
+      if (sigue()) toast('No se pudo leer la letra a mano. Escribe los datos como aparecen en los recortes.', true);
+    } finally {
+      if (sigue()) estadoOcr(false);
+    }
   }
 
   /** Aviso junto a un dato que solo se leyó una vez: se quita al corregirlo. */
@@ -961,7 +1043,16 @@ async function iniciar() {
     if (!caja) return;
     caja.classList.toggle('dudoso', duda);
     $('.campo-duda', caja)?.remove();
-    if (duda) caja.append(el('span', { class: 'campo-duda', text: 'No se leyó claro: compáralo con la foto.' }));
+    $('.campo-otras', caja)?.remove();
+    const otras = duda && origen[campo] === 'ficha' ? textos.ficha_frente?.otras?.[campo] ?? [] : [];
+    if (otras.length) {
+      caja.append(el('span', { class: 'campo-otras' }, 'También podría decir: ', otras.map((v) => el('button', { type: 'button', class: 'btn secundario peq', text: campo === 'fechaNacimiento' ? fechaLegible(v) : v, onclick: (ev) => {
+        ev.preventDefault();
+        campos[campo].value = v;
+        campos[campo].dispatchEvent(new Event('input', { bubbles: true })); // cuenta como escrito a mano por la persona
+      } }))));
+    }
+    if (duda) caja.append(el('span', { class: 'campo-duda', text: origen[campo] === 'ficha' && campo !== 'inscripcion' ? 'Leído de letra a mano: puede estar mal. Compáralo con lo escrito.' : 'No se leyó claro: compáralo con la foto.' }));
   }
 
   /** "Leer otra vez": repite la lectura de las fotos que ya están y reemplaza los datos que salen del documento. */
@@ -970,7 +1061,7 @@ async function iniciar() {
     const doc = docActual();
     const claves = ladosDe(doc).map((l) => `${doc}_${l}`).filter((c) => fotosDoc[c]);
     if (!claves.length) return toast(`Primero agrega la foto del ${DOCS[doc]}.`, true);
-    for (const k of [NUMERO[doc], ...(doc === 'ficha' ? ['dui', 'fechaNacimiento', 'funcion'] : ['nombres', 'apellidos', 'fechaNacimiento'])]) { tocados.delete(k); reemplazar.add(k); }
+    for (const k of [NUMERO[doc], ...(doc === 'ficha' ? ['nombres', 'apellidos', 'equipo', 'dui', 'fechaNacimiento', 'funcion'] : ['nombres', 'apellidos', 'fechaNacimiento'])]) { tocados.delete(k); reemplazar.add(k); }
     for (const clave of claves) {
       const f = fotosDoc[clave];
       colaOcr = colaOcr.then(async () => {
@@ -1009,7 +1100,7 @@ async function iniciar() {
       poner('inscripcion', r.inscripcion, false);
       poner('dui', r.dui, true, r.dudosos.includes('numero'));
       poner('funcion', r.funcion, true);
-      poner('fechaNacimiento', r.fechaNacimiento, true);
+      for (const k of ['nombres', 'apellidos', 'fechaNacimiento', 'equipo']) poner(k, r[k], true);
       pintarRecortes();
     } else {
       poner(doc, r.numero, false, r.dudosos.includes('numero'));
@@ -1021,6 +1112,11 @@ async function iniciar() {
     validarDuiUI();
     actualizarMarcas();
     evaluarRepetido(); // ¿ya existe un jugador con el DUI o carnet que se acaba de leer?
+    if (doc === 'ficha' && existente) {
+      // Ya está registrado: lo que se leyó de letra a mano no debe cambiar lo que ya se tenía bien
+      for (const k of ['nombres', 'apellidos', 'fechaNacimiento']) if (origen[k] === 'ficha' && existente[k]) { campos[k].value = ''; delete origen[k]; marcarDudoso(k, false); }
+      revisarReglas();
+    }
     return cambio;
   }
 

@@ -3,6 +3,8 @@
 // Colecciones:
 //   allowed/{correo}                         correos autorizados (solo desde la consola de Firebase)
 //   ajustes/torneo                           nombre del torneo, reglas, logos, sello y firma del carnet
+//   ajustes/sello                            clave secreta con que se calcula la marca de cada carnet
+//   documentos/borrado_{id}                  jugadores borrados, para que los demás dispositivos se enteren
 //   players/{id}                             datos del jugador, sin fotos
 //   players/{id}/fotos/{clave}               fotos: retrato, ficha_frente, dui_frente, dui_reverso,
 //                                            carnet_frente, carnet_reverso  ->  { data: dataURL }
@@ -10,6 +12,9 @@
 
 import { firebaseConfig } from './firebase-config.js';
 import { crearConexion } from './conexion.js';
+import { copias } from './copia.js';
+import { claveNueva } from './marca.js';
+import { crearPlantel } from './plantel.js';
 import { claveDocumento } from './parser.js';
 import { compararAjustes, compararEquipo, compararEstado, compararJugador, rol } from './historial.js';
 import { armarCodigo, estadoDe, mismoEquipo, prefijoCodigo, transicion } from './reglas.js';
@@ -99,7 +104,7 @@ export async function crear({ sdk } = {}) {
     /** cb(usuario | null, aviso). Solo llama con usuario si el correo está en "allowed". */
     alCambiarSesion(cb) {
       return A.onAuthStateChanged(auth, async (user) => {
-        if (!user) return cb(null, aviso);
+        if (!user) { copias.borrar(); return cb(null, aviso); }
         let acceso = null;
         try {
           const email = (user.email || '').toLowerCase();
@@ -161,21 +166,7 @@ export async function crear({ sdk } = {}) {
      * Escucha la lista de jugadores en tiempo real: cb(lista, { alDia }). `alDia` es false mientras no hay
      * conexión y la lista puede estar atrasada o incompleta. Devuelve la función para dejar de escuchar.
      */
-    escuchar(cb, cbError) {
-      const q = F.query(F.collection(db, 'players'), F.orderBy('creadoEn', 'desc'));
-      return enVivo(
-        q,
-        { includeMetadataChanges: true }, // para saber también cuándo se pierde y vuelve la conexión
-        (snap) => cb(
-          snap.docs.map((d) => {
-            const x = d.data();
-            return { id: d.id, ...x, creadoEn: x.creadoEn?.toDate?.() ?? null };
-          }),
-          { alDia: !snap.metadata.fromCache },
-        ),
-        cbError,
-      );
-    },
+    escuchar: (cb, cbError) => conexion.sostener(crearPlantel({ F, db, correo: quien(), copias }, cb), cbError),
 
     /**
      * @param {{id?: string, datos: object, fotos: Record<string,string|null>, usuario: string, borrarAntiguas?: boolean, codigoDesde?: number}} p
@@ -218,7 +209,7 @@ export async function crear({ sdk } = {}) {
           if (id) {
             tx.update(ref, { ...datos, ...propios, ...('retrato' in fotos ? { foto: F.deleteField() } : {}), miniatura: F.deleteField(), actualizadoEn: F.serverTimestamp(), actualizadoPor: usuario });
           } else {
-            tx.set(ref, { ...datos, ...propios, creadoEn: F.serverTimestamp(), creadoPor: usuario });
+            tx.set(ref, { ...datos, ...propios, creadoEn: F.serverTimestamp(), actualizadoEn: F.serverTimestamp(), creadoPor: usuario });
           }
           if (conLlaves) {
             for (const tipo of TIPOS) {
@@ -266,6 +257,7 @@ export async function crear({ sdk } = {}) {
           for (const l of llaves) if (l.snap.exists() && l.snap.data().jugadorId === id) tx.delete(l.ref);
           for (const c of ['retrato', ...CLAVES_FOTO, ...CLAVES_ANTIGUAS]) tx.delete(refFoto(id, c));
           tx.delete(ref);
+          if (conLlaves) tx.set(refLlave('borrado', id), { jugadorId: id, tipo: 'borrado', borradoEn: F.serverTimestamp() });
           if (historial && snap.exists()) {
             const p = snap.data();
             anotar(tx, { accion: 'eliminar', tipo: 'jugador', objetivoId: id, nombre: nombreCompleto(p), cambios: compararJugador(p, null) });
@@ -302,9 +294,33 @@ export async function crear({ sdk } = {}) {
     async marcarCarnets(lista) {
       for (let i = 0; i < lista.length; i += 400) {
         const lote = F.writeBatch(db);
-        for (const { id, huella } of lista.slice(i, i + 400)) lote.update(F.doc(db, 'players', id), { carnetDe: huella, carnetEn: F.serverTimestamp() });
+        for (const { id, huella } of lista.slice(i, i + 400)) lote.update(F.doc(db, 'players', id), { carnetDe: huella, carnetEn: F.serverTimestamp(), actualizadoEn: F.serverTimestamp() });
         await lote.commit();
       }
+    },
+
+    /** Deja constancia de los carnets que se generan, para reconocerlos aunque después cambien los datos: [{ id, huella }]. */
+    async anotarCarnets(lista) {
+      for (let i = 0; i < lista.length; i += 400) {
+        const lote = F.writeBatch(db);
+        for (const { id, huella } of lista.slice(i, i + 400)) lote.update(F.doc(db, 'players', id), { carnetsHechos: F.arrayUnion(huella), actualizadoEn: F.serverTimestamp() });
+        await lote.commit();
+      }
+    },
+
+    /** Clave secreta de los carnets. La crea el primer administrador que entra y ya no cambia; '' si todavía no hay. */
+    async claveCarnets(admin) {
+      const ref = F.doc(db, 'ajustes', 'sello');
+      const s = await conexion.leer(() => F.getDoc(ref));
+      if (s.exists()) return s.data().clave;
+      if (!admin) return '';
+      return F.runTransaction(db, async (tx) => {
+        const previa = await tx.get(ref);
+        if (previa.exists()) return previa.data().clave;
+        const clave = claveNueva();
+        tx.set(ref, { clave, torneo: '', edadMinima: 0, cupo: 1, creadoEn: F.serverTimestamp() }); // los otros campos los exigen las reglas de ajustes/
+        return clave;
+      });
     },
 
     /** Da su código a un jugador que se registró cuando no había. */
@@ -316,7 +332,7 @@ export async function crear({ sdk } = {}) {
           if (!snap.exists() || snap.data().codigo) return;
           const c = await buscarCodigo(tx, snap.data(), desde);
           tx.set(c.ref, { jugadorId: p.id, tipo: 'codigo', creadoEn: F.serverTimestamp() });
-          tx.update(ref, { codigo: c.codigo, actualizadoPor: usuario });
+          tx.update(ref, { codigo: c.codigo, actualizadoEn: F.serverTimestamp(), actualizadoPor: usuario });
           if (historial) anotar(tx, { accion: 'editar', tipo: 'jugador', objetivoId: p.id, nombre: nombreCompleto(p), cambios: [{ campo: 'Código', antes: '', despues: c.codigo }] });
         }),
       );
@@ -337,7 +353,7 @@ export async function crear({ sdk } = {}) {
             const lote = F.writeBatch(db);
             for (const datos of parte) {
               const ref = F.doc(F.collection(db, 'players'));
-              lote.set(ref, { ...datos, ...(datos.estado ? { inscritoEn: F.serverTimestamp() } : {}), creadoEn: F.serverTimestamp(), creadoPor: usuario });
+              lote.set(ref, { ...datos, ...(datos.estado ? { inscritoEn: F.serverTimestamp() } : {}), creadoEn: F.serverTimestamp(), actualizadoEn: F.serverTimestamp(), creadoPor: usuario });
               lote.set(refLlave('codigo', datos.codigo), { jugadorId: ref.id, tipo: 'codigo', creadoEn: F.serverTimestamp() });
               for (const [tipo, clave] of Object.entries(clavesDe(datos))) if (clave) lote.set(refLlave(tipo, clave), { jugadorId: ref.id, tipo, creadoEn: F.serverTimestamp() });
             }
@@ -389,13 +405,13 @@ export async function crear({ sdk } = {}) {
       await conReglasAnteriores(MODOS_SIMPLES, async ({ historial }) => {
         const lote = F.writeBatch(db);
         lote.set(ref, { nombre, color1, color2, patron, numero, categoria, representante, telefono, actualizadoEn: F.serverTimestamp() });
-        for (const j of jugadoresIds.slice(0, 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre });
+        for (const j of jugadoresIds.slice(0, 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre, actualizadoEn: F.serverTimestamp() });
         if (historial && cambios.length) anotar(lote, { accion: antes ? 'editar' : 'crear', tipo: 'equipo', objetivoId: ref.id, nombre, cambios });
         await lote.commit();
       });
       for (let i = 400; i < jugadoresIds.length; i += 400) {
         const lote = F.writeBatch(db);
-        for (const j of jugadoresIds.slice(i, i + 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre });
+        for (const j of jugadoresIds.slice(i, i + 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre, actualizadoEn: F.serverTimestamp() });
         await lote.commit();
       }
       return ref.id;

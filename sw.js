@@ -1,7 +1,7 @@
 // Service worker: permite instalar la app y abrir la "carcasa" aunque no haya señal.
 // Los datos (Firestore) y el login (Google) siempre van directo a la red: no se guardan aquí.
 
-const VERSION = 'v17';
+const VERSION = 'v18';
 const CACHE = `jugadores-${VERSION}`;
 const CARCASA = [
   './',
@@ -33,6 +33,13 @@ const CARCASA = [
   'js/tabla.js',
   'js/importar.js',
   'js/lote.js',
+  'js/marca.js',
+  'js/copia.js',
+  'js/plantel.js',
+  'js/manuscrita.js',
+  'js/letra.js',
+  'js/letra-trabajador.js',
+  'js/nombres.js',
   'js/acceso.js',
   'js/borrador.js',
   'js/historial.js',
@@ -54,7 +61,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((claves) => Promise.all(claves.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((claves) => Promise.all(claves.filter((k) => k.startsWith('jugadores-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

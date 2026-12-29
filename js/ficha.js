@@ -24,6 +24,7 @@ export function etiquetasFicha(lineas) {
     const fecha = tramo(/^FECH/, /^NACIMI/); if (fecha) poner('fecha', fecha);
     const equipo = tramo(/^N?OMBRE$/, /^EQUIPO$/); if (equipo) poner('equipo', equipo);
     const nombre = tramo(/^N?OMBRE$/, /^JUGADOR$/); if (nombre) poner('nombre', nombre);
+    const anios = palabras.findIndex((_, i) => /^(ANOS|EDAD)$/.test(n[i])); if (anios >= 0 && (fecha || dui)) poner('edad', [palabras[anios]]);
     // Las dos casillas de la derecha: "JUGADOR" y "REPRESENTANTE" (sin "nombre completo del…" ni "firma del…")
     n.forEach((x, i) => {
       if (/^(DE|DEL|O|FIRMA)$/.test(n[i - 1] ?? '')) return;
@@ -43,7 +44,13 @@ export function zonasFicha(e, ancho) {
   const encima = (c, x0, x1, alto = 5) => { const a = Math.max(0, x0), y = Math.max(0, c.y0 - c.letra * alto); return { x: a, y, w: Math.min(ancho, x1) - a, h: c.y0 - y - c.letra * 0.1 }; };
   if (e.dui) z.dui = encima(e.dui, e.dui.x0 - e.dui.letra * 13, e.dui.x1 + e.dui.letra * 5);
   if (e.fecha) z.fecha = encima(e.fecha, e.fecha.x0 - e.fecha.letra * 4, e.fecha.x1 + e.fecha.letra * 2);
-  if (e.nombre) z.nombre = encima(e.nombre, e.nombre.x0 - e.nombre.letra * 5, e.nombre.x1 + e.nombre.letra * 24, 6);
+  if (e.edad) z.edad = encima(e.edad, e.edad.x0 - e.edad.letra * 6, e.edad.x1 + e.edad.letra * 6);
+  else if (e.fecha && e.dui && e.dui.x0 > e.fecha.x1) {
+    // La etiqueta "AÑOS" es diminuta y a veces no se lee: la casilla está entre la de la fecha y la del DUI
+    const hueco = e.dui.x0 - e.fecha.x1;
+    z.edad = encima(e.fecha, e.fecha.x1 + hueco * 0.12, e.fecha.x1 + hueco * 0.5);
+  }
+  if (e.nombre) z.nombre = encima(e.nombre, e.nombre.x0 - e.nombre.letra * 8, e.nombre.x1 + e.nombre.letra * 24, 6);
   if (e.equipo) z.equipo = encima(e.equipo, e.equipo.x0 - e.equipo.letra * 28, e.equipo.x1 + e.equipo.letra * 10, 6);
   if (e.inscripcion) {
     const c = e.inscripcion, h = c.y1 - c.y0;
@@ -86,15 +93,16 @@ const masRepetido = (lista) => {
 
 /**
  * Datos de una ficha ya leída. Lo escrito a mano siempre queda marcado para compararlo con el recorte.
- * @returns {{dui, fechaNacimiento, inscripcion, funcion, dudosos: string[]}}
+ * `lectura.mano` es lo que encontró el lector de letra a mano (manuscrita.js); manda sobre la primera lectura.
+ * @returns {{nombres, apellidos, equipo, dui, fechaNacimiento, inscripcion, funcion, dudosos: string[]}}
  */
 export function datosFicha(lectura) {
   const dui = masRepetido((lectura.dui ?? []).flatMap(duisAMano));
   const fecha = masRepetido((lectura.fecha ?? []).map(fechaAMano));
   const inscripcion = masRepetido((lectura.inscripcion ?? []).map((t) => t.replace(/\D/g, '')).filter((n) => n.length >= 1 && n.length <= 6));
-  const dudosos = [];
-  if (dui.valor) dudosos.push('numero');
-  if (fecha.valor) dudosos.push('fechaNacimiento');
+  const { nombres = '', apellidos = '', equipo = '', ...mano } = lectura.mano ?? {};
+  const salida = { nombres, apellidos, equipo, dui: mano.dui || (dui.valor ? formatearDUI(dui.valor) : ''), fechaNacimiento: mano.fechaNacimiento || fecha.valor };
+  const dudosos = Object.keys(salida).filter((k) => salida[k]).map((k) => (k === 'dui' ? 'numero' : k));
   if (inscripcion.valor && inscripcion.votos < 2) dudosos.push('inscripcion');
-  return { dui: dui.valor ? formatearDUI(dui.valor) : '', fechaNacimiento: fecha.valor, inscripcion: inscripcion.valor, funcion: lectura.funcion || '', dudosos };
+  return { ...salida, inscripcion: inscripcion.valor, funcion: lectura.funcion || '', dudosos };
 }

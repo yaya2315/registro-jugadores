@@ -126,7 +126,7 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, getAju
     try {
       const { blob, nombre, resumen } = await generarRespaldo(jugadores, api, usuarios, (hecho, total) => {
         estado.textContent = `Preparando el respaldo… ${hecho} de ${total} jugadores`;
-      }, getEquipos(), retratos.de, getAjustes());
+      }, getEquipos(), retratos.de, { ...getAjustes(), claveCarnets: await api.claveCarnets(true) }); // sin la clave no se podrían reconocer los carnets ya impresos
       descargar(blob, nombre);
       const mb = (blob.size / 1048576).toFixed(1);
       estado.textContent = `Listo: ${resumen.jugadores} jugadores y ${resumen.fotos} fotos (${mb} MB). Revisa tu carpeta de descargas.`;

@@ -685,6 +685,14 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .ficha-codigo .codigo { font-size: 1.4rem; }
 .aviso.revisar { background: color-mix(in srgb, var(--aviso) 14%, var(--superficie)); color: var(--texto); }
 .aviso.revisar ul { margin: 4px 0 0; padding-left: 18px; }
+.aviso.letra { background: color-mix(in srgb, var(--aviso) 14%, var(--superficie)); color: var(--texto); }
+.carnet-aviso { display: grid; gap: 4px; padding: 14px; border: 2px solid var(--ok); border-radius: var(--radio); }
+.carnet-aviso strong { font-family: var(--titulares); font-size: 1.4rem; line-height: 1.1; color: var(--ok); }
+.carnet-aviso p { margin: 0; }
+.carnet-aviso.aviso { border-color: var(--aviso); }
+.carnet-aviso.aviso strong { color: var(--aviso); }
+.carnet-aviso.error { border-color: var(--error); }
+.carnet-aviso.error strong { color: var(--error); }
 .aviso.con-boton { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 
 /* ---------- Formulario: ficha, recortes y nota de la foto ---------- */
@@ -738,3 +746,6 @@ button.pt-quien:focus-visible { outline: 3px solid var(--verde); outline-offset:
 .im-tabla:has(table:empty) { display: none; }
 #im-detalles summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--verde); }
 #im-detalles ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: .92rem; overflow-wrap: anywhere; }
+
+/* Otras lecturas posibles de la letra a mano */
+.campo-otras { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 500; }

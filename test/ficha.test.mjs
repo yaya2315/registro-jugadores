@@ -27,8 +27,11 @@ assert.deepEqual(duisAMano('05482135-2'), []); // dígito verificador
 assert.equal(fechaAMano('5 - 11 - 85'), '1985-11-05');
 assert.equal(fechaAMano('45-11-85'), '');
 
-assert.deepEqual(datosFicha({ dui: ['05482135-1', 'x'], fecha: [''], inscripcion: ['4512', ' 4512', '451'], funcion: 'jugador' }), { dui: '05482135-1', fechaNacimiento: '', inscripcion: '4512', funcion: 'jugador', dudosos: ['numero'] });
-assert.deepEqual(datosFicha({}), { dui: '', fechaNacimiento: '', inscripcion: '', funcion: '', dudosos: [] });
+assert.deepEqual(datosFicha({ dui: ['05482135-1', 'x'], fecha: [''], inscripcion: ['4512', ' 4512', '451'], funcion: 'jugador' }), { nombres: '', apellidos: '', equipo: '', dui: '05482135-1', fechaNacimiento: '', inscripcion: '4512', funcion: 'jugador', dudosos: ['numero'] });
+assert.deepEqual(datosFicha({}), { nombres: '', apellidos: '', equipo: '', dui: '', fechaNacimiento: '', inscripcion: '', funcion: '', dudosos: [] });
+
+assert.deepEqual(datosFicha({ dui: ['05482135-1'], mano: { nombres: 'Ana', apellidos: 'Mora', dui: '12345678-4' } }).dui, '12345678-4');
+assert.deepEqual(datosFicha({ mano: { nombres: 'Ana', apellidos: 'Mora' } }).dudosos, ['nombres', 'apellidos']);
 
 // De quién es: seguro solo si nada se contradice
 const [a, b] = [{ id: 'a', nombres: 'Ana', dui: '05482135-1', inscripcion: '0100' }, { id: 'b', nombres: 'Beto', dui: '12345678-4', inscripcion: '200' }];

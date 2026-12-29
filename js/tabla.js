@@ -87,7 +87,7 @@ export async function leerXlsx(datos) {
 
 /** [campo, título en pantalla, cómo suele llamarse la columna]. El orden importa: gana el primero que coincide. */
 export const COLUMNAS = [
-  ['registro', '', /FECHA.*(REG|INGRES|CREA)/], // solo para que no se confunda con la de nacimiento
+  ['registro', 'Fecha de registro (da el orden de los códigos)', /FECHA.*(REG|INGRES|CREA)|^REGISTRAD/],
   ['tipo', 'Tipo (jugador o representante)', /^TIPO|FUNCION/],
   ['codigo', 'Código', /^COD/],
   ['dui', 'DUI', /DUI|DOCUMENTO/],
@@ -114,7 +114,6 @@ export function reconocerColumnas(filas) {
     if (n > mejor.n) mejor = { inicio: f, titulos: fila, mapa, n };
   });
   const { inicio, titulos, mapa } = mejor;
-  delete mapa.registro;
   // "Nombres" junto a "Apellidos" son dos datos; sola, es el nombre completo
   if ('apellidos' in mapa && !('nombres' in mapa) && 'nombre' in mapa) { mapa.nombres = mapa.nombre; delete mapa.nombre; }
   if ('nombres' in mapa && !('apellidos' in mapa)) { mapa.nombre ??= mapa.nombres; delete mapa.nombres; }
@@ -175,6 +174,7 @@ export function leerDui(texto) {
 export function armarJugadores(filas, { mapa, jugadores, ajustes, orden = 'nombres', fechas = 'dma', inscribir = true }) {
   const vistos = new Set(jugadores.map((p) => claveDocumento('dui', p.dui)).filter(Boolean));
   const codigos = new Set(jugadores.map((p) => p.codigo).filter(Boolean));
+  const personas = new Map(jugadores.flatMap((p) => [p.fechaNacimiento, p.inscripcion].filter(Boolean).map((x) => [`${normalizar(`${p.nombres} ${p.apellidos}`.trim())}|${x}`, claveDocumento('dui', p.dui)]))); // seña -> DUI
   const siguiente = {};
   const conocidos = [...jugadores]; // para contar el cupo mientras se van sumando
   const salida = { nuevos: [], repetidos: [], avisos: [], equipos: new Map() };
@@ -188,8 +188,10 @@ export function armarJugadores(filas, { mapa, jugadores, ajustes, orden = 'nombr
   const leidas = filas.map((f) => {
     const v = (k) => (k in mapa ? String(f[mapa[k]] ?? '').trim() : '');
     const n = 'apellidos' in mapa ? { nombres: mayusculas(v('nombres')), apellidos: mayusculas(v('apellidos')) } : separarNombre(v('nombre'), orden);
-    return { v, n, codigo: leerCodigo(v('codigo')) };
+    return { v, n, codigo: leerCodigo(v('codigo')), registro: leerFecha(v('registro'), fechas) };
   });
+  // El número del código va por orden de registro; sin esa fecha, por el orden de la tabla
+  if ('registro' in mapa) leidas.sort((a, b) => (a.registro || '9').localeCompare(b.registro || '9'));
   // Los códigos que ya traen se respetan antes de repartir los nuevos
   for (const x of leidas) if (x.codigo && !codigos.has(x.codigo)) codigos.add(x.codigo); else x.codigo = '';
   for (const { v, n, codigo } of leidas) {
@@ -198,9 +200,14 @@ export function armarJugadores(filas, { mapa, jugadores, ajustes, orden = 'nombr
     const dui = leerDui(v('dui'));
     const clave = claveDocumento('dui', dui);
     if (clave && vistos.has(clave)) { salida.repetidos.push({ nombre, motivo: `El DUI ${dui} ya está registrado` }); continue; }
+    // Si a uno de los dos le falta el DUI, el mismo nombre con la misma fecha o inscripción es la misma persona
+    const nacio = leerFecha(v('nacimiento'), fechas), inscripcion = v('inscripcion').replace(/\.0$/, '');
+    const senas = [nacio && `${normalizar(nombre)}|${nacio}`, inscripcion && `${normalizar(nombre)}|${inscripcion}`].filter(Boolean);
+    if (senas.some((s) => personas.has(s) && !(clave && personas.get(s)))) { salida.repetidos.push({ nombre, motivo: 'Ya está registrado con ese nombre' }); continue; }
     if (clave) vistos.add(clave);
+    senas.forEach((s) => personas.set(s, clave));
     const p = {
-      ...n, dui, carnet: '', fechaNacimiento: leerFecha(v('nacimiento'), fechas), inscripcion: v('inscripcion').replace(/\.0$/, ''),
+      ...n, dui, carnet: '', fechaNacimiento: nacio, inscripcion,
       funcion: /REPRES|DIRECT|TECNIC|DELEG/.test(normalizar(v('tipo'))) ? 'representante' : 'jugador',
       telefono: v('telefono'), posicion: '', camiseta: '', notas: '', fotoV: '', equipo: '', estado: '',
     };

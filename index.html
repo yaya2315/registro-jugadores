@@ -186,7 +186,7 @@
         <!-- Lo primero: la foto del documento, que llena lo demás -->
         <section class="bloque" aria-label="Documentos">
           <h3>Foto de la ficha, DUI o carnet</h3>
-          <p class="ayuda">Empieza por aquí. De la ficha se saca la foto del jugador y el número de inscripción; lo escrito a mano lo ves al lado de cada dato para pasarlo. <strong>Revisa</strong> todo antes de guardar.</p>
+          <p class="ayuda">Empieza por aquí. La app saca la foto del jugador y llena los datos. <strong>Revisa</strong> todo antes de guardar.</p>
           <fieldset class="segmentado">
             <legend class="sr">Documento a registrar</legend>
             <label id="seg-ficha"><input type="radio" name="doc" value="ficha" checked><span>Ficha</span></label>
@@ -194,7 +194,7 @@
             <label id="seg-carnet"><input type="radio" name="doc" value="carnet"><span>Carnet</span></label>
           </fieldset>
 
-          <div id="sec-ficha" class="doc-sec"><div class="fotos una"></div></div>
+          <div id="sec-ficha" class="doc-sec"><div class="fotos una"></div><p class="aviso letra">Lo escrito a mano <strong>puede leerse mal</strong> según la letra de cada quien. Compara cada dato con lo escrito antes de guardar.</p></div>
           <div id="sec-dui" class="doc-sec" hidden><div class="fotos"></div></div>
           <div id="sec-carnet" class="doc-sec" hidden><div class="fotos"></div></div>
           <button id="btn-releer" type="button" class="btn secundario" hidden>Leer la foto otra vez</button>

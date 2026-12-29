@@ -6,6 +6,7 @@ import { comprimir, notaRetrato, procesarFoto } from './images.js';
 import { girar, leerDocumento } from './lectura.js';
 import { extraerRostro } from './rostro.js';
 import { datosFicha } from './ficha.js';
+import { identificar } from './manuscrita.js';
 import { leerCodigo, tieneFoto } from './reglas.js';
 import { claveDocumento } from './parser.js';
 
@@ -85,8 +86,14 @@ export function iniciarLote({ api, getUsuario, getJugadores, toast }) {
         const derecha = r.giro ? girar(proc.colorCanvas, r.giro) : proc.colorCanvas;
         const retrato = await extraerRostro(derecha, r.rostro);
         if (mio !== turno) return;
-        const leido = datosFicha(r.lectura);
-        const d = buscarDueno(leido, getJugadores());
+        let leido = datosFicha(r.lectura);
+        let d = buscarDueno(leido, getJugadores());
+        if (!d.seguro && getJugadores().length) {
+          // Ni el número ni el DUI bastaron: se lee la letra a mano
+          const mano = await identificar(r.lectura, getJugadores()).catch((e) => { console.warn('Letra a mano:', e); return null; });
+          if (mano?.dui) { leido = { ...leido, dui: mano.dui }; d = buscarDueno(leido, getJugadores()); }
+          if (!d.jugador && mano?.jugador) d = { jugador: mano.jugador, seguro: false, motivo: 'Se parece por el nombre escrito a mano: compáralo' };
+        }
         fichas.push({ nombre: archivo.name, ficha: comprimir(derecha), retrato, nota: retrato ? await notaRetrato(retrato) : '', inscripcion: leido.dudosos.includes('inscripcion') ? '' : leido.inscripcion, jugador: d.jugador, motivo: d.motivo, usar: d.seguro && !!retrato && !tieneFoto(d.jugador) });
         pintar();
       } catch (e) {

@@ -13,9 +13,15 @@ const literal = (t) =>
     return k < 32 || k > 126 ? '\\' + k.toString(8).padStart(3, '0') : c;
   }).join('') + ')';
 
+// Anchos de Helvetica (milésimas) de lo que se usa en renglones ajustados: mayúsculas, cifras y punto medio
+const ANCHOS = Object.fromEntries([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c, i) => [c, [667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611][i]]));
+/** Ancho de un texto con letra de tamaño 1. */
+const anchoTexto = (t) => [...t].reduce((s, c) => s + (ANCHOS[c] ?? (/\d/.test(c) ? 556 : 278)), 0) / 1000;
+
 /**
  * @param {{ancho: number, alto: number, imagenes?: {jpeg: Uint8Array, px: number, py: number, x: number, y: number, w: number, h: number}[],
- *          lineas?: [number, number, number, number][], textos?: {x: number, y: number, pt: number, texto: string}[]}[]} paginas
+ *          lineas?: [number, number, number, number][], textos?: {x: number, y: number, pt: number, texto: string, color?: number[], ancho?: number, angulo?: number}[]}[]} paginas
+ *   textos: `color` RGB de 0 a 1 · `ancho` en mm al que se ajusta el renglón · `angulo` en grados
  * @returns {Blob}
  */
 export function crearPdf(paginas, titulo = '') {
@@ -60,8 +66,11 @@ export function crearPdf(paginas, titulo = '') {
       ...imgs.map(({ i }, k) => `q ${n(i.w * PT)} 0 0 ${n(i.h * PT)} ${n(i.x * PT)} ${n(Y(i.y + i.h) * PT)} cm /I${k} Do Q`),
       '0.55 G 0.3 w',
       ...(p.lineas ?? []).map(([x1, y1, x2, y2]) => `${n(x1 * PT)} ${n(Y(y1) * PT)} m ${n(x2 * PT)} ${n(Y(y2) * PT)} l S`),
-      '0.3 g',
-      ...(p.textos ?? []).map((t) => `BT /F1 ${t.pt} Tf ${n(t.x * PT)} ${n(Y(t.y) * PT)} Td ${literal(t.texto)} Tj ET`),
+      ...(p.textos ?? []).map((t) => {
+        const a = ((t.angulo ?? 0) * Math.PI) / 180;
+        const estirar = t.ancho ? ((t.ancho * PT) / (anchoTexto(t.texto) * t.pt)) * 100 : 100;
+        return `BT ${(t.color ?? [0.3, 0.3, 0.3]).map(n).join(' ')} rg /F1 ${n(t.pt)} Tf ${n(estirar)} Tz ${n(Math.cos(a))} ${n(Math.sin(a))} ${n(-Math.sin(a))} ${n(Math.cos(a))} ${n(t.x * PT)} ${n(Y(t.y) * PT)} Tm ${literal(t.texto)} Tj ET`;
+      }),
     ].join('\n');
     objeto(
       pagina,

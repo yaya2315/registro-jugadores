@@ -17,7 +17,7 @@ assert.deepEqual(await leerXlsx(new Uint8Array(await xlsx.arrayBuffer())), [['No
 
 // Títulos como los del sistema anterior, con una línea de encabezado antes
 const filas = [['LISTADO DE JUGADORES'], ['Código jugador', 'Nombre', '# DUI', 'Fecha Nacimiento', '# de Inscripción', 'Edad', 'Tipo de Inscripción', 'Fecha registro', 'Equipo']];
-assert.deepEqual(reconocerColumnas(filas), { inicio: 1, titulos: filas[1], mapa: { codigo: 0, nombre: 1, dui: 2, nacimiento: 3, inscripcion: 4, tipo: 6, equipo: 8 } });
+assert.deepEqual(reconocerColumnas(filas), { inicio: 1, titulos: filas[1], mapa: { codigo: 0, nombre: 1, dui: 2, nacimiento: 3, inscripcion: 4, tipo: 6, registro: 7, equipo: 8 } });
 assert.deepEqual(reconocerColumnas([['Nombres', 'Apellidos', 'N° Equipo', 'Equipo']]).mapa, { nombres: 0, apellidos: 1, numeroEquipo: 2, equipo: 3 });
 assert.deepEqual(reconocerColumnas([['Nombres', 'DUI']]).mapa, { nombre: 0, dui: 1 });
 
@@ -53,4 +53,11 @@ assert.equal(r.nuevos[2].notas, 'Equipo anterior: Amigos');
 assert.match(r.avisos[1].motivo, /ya tiene sus 2 jugadores/);
 assert.equal(r.equipos.size, 1);
 assert.equal(new Set(r.nuevos.map((p) => p.codigo)).size, r.nuevos.length);
+// El número va por orden de registro, como MR001 y MR002 en la reunión; quien no trae DUI tampoco se repite
+const o = armarJugadores([['Roberto Mora Ríos', '20/03/2026', '01-01-1980'], ['Carlos Mata Ruiz', '15/01/2026', '02-02-1981'], ['CARLOS MATA RUIZ', '16/01/2026', '02-02-1981']], { mapa: { nombre: 0, registro: 1, nacimiento: 2 }, jugadores: [], ajustes: ajustesSeguros(null) });
+assert.deepEqual(o.nuevos.map((p) => [p.codigo, p.nombres]), [['MR001', 'Carlos'], ['MR002', 'Roberto']]);
+assert.equal(o.repetidos.length, 1);
+// Mismo nombre y fecha, pero cada quien con su DUI: son dos personas
+const h = armarJugadores([['Ana Mora Ruiz', '1-1-1980', '05482135-1'], ['Ana Mora Ruiz', '1-1-1980', '12345678-4'], ['Ana Mora Ruiz', '1-1-1980', '']], { mapa: { nombre: 0, nacimiento: 1, dui: 2 }, jugadores: [], ajustes: ajustesSeguros(null) });
+assert.deepEqual([h.nuevos.length, h.repetidos.length], [2, 1]);
 console.log('tabla: todas las pruebas pasaron');

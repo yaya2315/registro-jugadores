@@ -128,7 +128,8 @@ export function problemas(p, ajustes) {
 
 /** Resumen de lo que va impreso en el carnet. Si cambia, hay que imprimirlo otra vez. */
 export function huellaCarnet(p, ajustes) {
-  const texto = [p.codigo, p.nombres, p.apellidos, claveEquipo(p.equipo), p.fotoV || (p.foto || '').length, ajustes.torneo, ajustes.categoria, ajustes.temporada].join('|');
+  // 'v3': diseño con marcas. Al cambiar el diseño, los impresos con el anterior vuelven a quedar pendientes
+  const texto = ['v3', p.codigo, p.nombres, p.apellidos, claveEquipo(p.equipo), p.fotoV || (p.foto || '').length, ajustes.torneo, ajustes.categoria, ajustes.temporada].join('|');
   let h = 2166136261;
   for (let i = 0; i < texto.length; i++) h = Math.imul(h ^ texto.charCodeAt(i), 16777619) >>> 0;
   return h.toString(36);

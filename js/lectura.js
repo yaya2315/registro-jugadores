@@ -74,7 +74,7 @@ function integral(v, w, h) {
  * canal 'max': el más claro de rojo, verde y azul. El texto es negro en los tres; el dibujo azul y el
  * holograma no, así que casi desaparecen. 'rojo' resalta la tinta azul.
  */
-function limpiar(canvas, { canal = 'max', binario = false, radio = 40 } = {}) {
+export function limpiar(canvas, { canal = 'max', binario = false, radio = 40 } = {}) {
   const w = canvas.width, h = canvas.height;
   const { data } = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h);
   const v = new Float32Array(w * h);
@@ -295,18 +295,18 @@ function soloTinta(canvas) {
 
 /* ---------- Ficha de inscripción ---------- */
 
-// La ficha se llena a mano y ningún lector gratuito entiende bien la letra de cada quien. Lo impreso sí se lee:
-// con las etiquetas se ubica cada casilla. De ahí se sacan el número de inscripción (impreso en rojo), los
+// La ficha se llena a mano. Aquí se lee lo impreso y se ubica cada casilla; la letra la lee manuscrita.js.
+// Con las etiquetas se ubica cada casilla. De ahí se sacan el número de inscripción (impreso en rojo), los
 // dígitos del DUI (que se comprueban con su verificador) y la fecha; y se guarda un recorte de cada casilla
 // para mostrarlo junto al campo donde se escribe.
 
-const recorteJpeg = (c, ancho = 700) => {
+const recorteJpeg = (c, ancho = 900) => {
   const e = Math.min(1, ancho / c.width);
   const s = lienzo(c.width * e, c.height * e);
   const ctx = s.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(c, 0, 0, s.width, s.height);
-  return s.toDataURL('image/jpeg', 0.7);
+  return s.toDataURL('image/jpeg', 0.8);
 };
 
 async function leerFicha(foto, avisar) {
@@ -326,7 +326,7 @@ async function leerFicha(foto, avisar) {
   const zona = (z) => recortar(foto, marco, { x: todo.x + z.x, y: todo.y + z.y, w: z.w, h: z.h }, px);
   const zonas = zonasFicha(etiquetas, base.width);
   const recortes = {};
-  for (const k of ['equipo', 'nombre', 'fecha', 'dui', 'inscripcion']) if (zonas[k]) recortes[k] = recorteJpeg(zona(zonas[k]));
+  for (const k of ['equipo', 'nombre', 'fecha', 'edad', 'dui', 'inscripcion']) if (zonas[k]) recortes[k] = recorteJpeg(zona(zonas[k]));
 
   avisar('numeros', 0.6);
   const leer = async (z, intentos, letras) => {

@@ -200,6 +200,12 @@ export async function crear() {
       jugadores = jugadores.map((p) => (m.has(p.id) ? { ...p, carnetDe: m.get(p.id), carnetEn: new Date() } : p));
       emitir();
     },
+    async anotarCarnets(lista) {
+      const m = new Map(lista.map((x) => [x.id, x.huella]));
+      jugadores = jugadores.map((p) => (m.has(p.id) ? { ...p, carnetsHechos: [...new Set([...(p.carnetsHechos ?? []), m.get(p.id)])] } : p));
+      emitir();
+    },
+    async claveCarnets() { return 'clave-de-demostracion'; },
     async ponerCodigo(p, desde) {
       jugadores = jugadores.map((x) => (x.id === p.id && !x.codigo ? { ...x, codigo: nuevoCodigo(x, desde) } : x));
       emitir();
