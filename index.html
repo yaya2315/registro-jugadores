@@ -435,7 +435,7 @@
       <button type="button" class="btn texto" data-cerrar>Cerrar</button>
     </header>
     <div class="hoja-cuerpo">
-      <label class="campo"><span>Buscar equipo</span><input id="eq-buscar" type="search" placeholder="Nombre o número" autocomplete="off"></label>
+      <label class="campo"><span>Buscar equipo</span><input id="eq-buscar" type="search" placeholder="Nombre o representante" autocomplete="off"></label>
       <p id="equipos-vacio" class="ayuda" hidden>Todavía no hay equipos. Crea el primero.</p>
       <ul id="lista-de-equipos" class="equipos"></ul>
     </div>
@@ -510,12 +510,12 @@
         <span>Nombre del equipo *</span>
         <input id="eq-nombre" maxlength="60" autocomplete="off" required>
       </label>
-      <div class="eq-colores">
-        <label class="campo"><span>Número</span><input id="eq-numero" inputmode="numeric" maxlength="6" autocomplete="off"></label>
-        <label class="campo"><span>Categoría</span><input id="eq-categoria" maxlength="30" autocomplete="off"></label>
-        <label class="campo"><span>Representante</span><input id="eq-representante" maxlength="80" autocomplete="off"></label>
-        <label class="campo"><span>Teléfono</span><input id="eq-telefono" type="tel" maxlength="30" autocomplete="off"></label>
+      <div class="eq-rep">
+        <label class="campo"><span>Representante</span><input id="eq-representante" maxlength="80" autocomplete="off" placeholder="Elige o busca por nombre"></label>
+        <ul id="eq-representantes" class="eq-opciones" aria-label="Representantes registrados" hidden></ul>
+        <p id="eq-rep-ayuda" class="ayuda" role="status" hidden></p>
       </div>
+      <label class="campo"><span>Teléfono</span><input id="eq-telefono" type="tel" maxlength="30" autocomplete="off"></label>
       <div class="eq-colores">
         <label class="campo"><span>Color principal</span><input id="eq-color1" type="color"></label>
         <label class="campo"><span>Segundo color</span><input id="eq-color2" type="color"></label>

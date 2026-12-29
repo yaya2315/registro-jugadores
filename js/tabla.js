@@ -93,7 +93,7 @@ export const COLUMNAS = [
   ['dui', 'DUI', /DUI|DOCUMENTO/],
   ['nacimiento', 'Fecha de nacimiento', /NACIM|^F\.? ?NAC/],
   ['inscripcion', 'N.º de inscripción', /INSCRI/],
-  ['numeroEquipo', 'Número del equipo', /(#|N[O.º°]*|NUM\w*|COD\w*|CORR\w*).*EQUIPO/],
+  ['numeroEquipo', '', /(#|N[O.º°]*|NUM\w*|COD\w*|CORR\w*).*EQUIPO/], // no se usa: está para que no se confunda con el nombre del equipo
   ['equipo', 'Equipo', /EQUIPO|CLUB/],
   ['apellidos', 'Apellidos', /^APELLIDO/],
   ['nombres', 'Nombres', /^NOMBRES$/],
@@ -114,6 +114,7 @@ export function reconocerColumnas(filas) {
     if (n > mejor.n) mejor = { inicio: f, titulos: fila, mapa, n };
   });
   const { inicio, titulos, mapa } = mejor;
+  delete mapa.numeroEquipo;
   // "Nombres" junto a "Apellidos" son dos datos; sola, es el nombre completo
   if ('apellidos' in mapa && !('nombres' in mapa) && 'nombre' in mapa) { mapa.nombres = mapa.nombre; delete mapa.nombre; }
   if ('nombres' in mapa && !('apellidos' in mapa)) { mapa.nombre ??= mapa.nombres; delete mapa.nombres; }
@@ -220,7 +221,7 @@ export function armarJugadores(filas, { mapa, jugadores, ajustes, orden = 'nombr
     if (!dui) problemas.push('No trae DUI');
     else if (!validarDUI(dui)) problemas.push(`El DUI ${dui} no es válido`);
     if (claveEquipo(equipo)) {
-      if (!salida.equipos.has(claveEquipo(equipo))) salida.equipos.set(claveEquipo(equipo), { nombre: equipo, numero: v('numeroEquipo').slice(0, 6) });
+      if (!salida.equipos.has(claveEquipo(equipo))) salida.equipos.set(claveEquipo(equipo), { nombre: equipo });
       const no = inscribir ? motivoNoEntra(p, equipo, { jugadores: conocidos, ajustes }) : 'x';
       if (no) p.notas = `Equipo anterior: ${equipo}`;
       else { p.equipo = salida.equipos.get(claveEquipo(equipo)).nombre; p.estado = 'activo'; }

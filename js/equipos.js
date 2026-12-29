@@ -1,14 +1,14 @@
-// Equipos: nombre, número, categoría, representante y dos colores. Lista, editor y consulta.
+// Equipos: nombre, representante, teléfono y dos colores. Lista, editor y consulta.
 //
 // Un jugador guarda el NOMBRE de su equipo. Los colores salen en la franja de su carnet; si el equipo
 // todavía no los tiene elegidos, se le asignan unos fijos según su nombre.
 
-import { $, el, claveEquipo } from './util.js';
+import { $, el, claveEquipo, nombreCompleto } from './util.js';
 import { normalizar } from './parser.js';
 import { esJugador, estadoDe } from './reglas.js';
 import { coloresPorDefecto, equipoSeguro } from './colores.js';
 
-const DATOS = ['numero', 'categoria', 'representante', 'telefono'];
+const DATOS = ['representante', 'telefono'];
 
 export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar, verPlantilla }) {
   const dlgLista = $('#dlg-equipos');
@@ -75,7 +75,7 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
   function pintarLista() {
     const todos = lista();
     const texto = normalizar($('#eq-buscar').value.trim());
-    const equipos = todos.filter((e) => !texto || normalizar(`${e.nombre} ${e.representante ?? ''}`).includes(texto) || e.numero === texto);
+    const equipos = todos.filter((e) => !texto || normalizar(`${e.nombre} ${e.representante ?? ''}`).includes(texto));
     const { cupo } = getAjustes();
     $('#equipos-vacio').hidden = equipos.length > 0;
     $('#equipos-vacio').textContent = todos.length ? 'Ningún equipo coincide.' : 'Todavía no hay equipos. Crea el primero.';
@@ -89,7 +89,7 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
             'div',
             { class: 'equipo-info' },
             el('strong', { text: e.nombre }),
-            el('span', { text: [e.numero ? `N.º ${e.numero}` : '', `${e.inscritos} de ${cupo} inscritos`, e.inscritos > cupo ? 'pasado del cupo' : ''].filter(Boolean).join(' · ') }),
+            el('span', { text: [`${e.inscritos} de ${cupo} inscritos`, e.inscritos > cupo ? 'pasado del cupo' : '', e.representante ? `Rep.: ${e.representante}` : ''].filter(Boolean).join(' · ') }),
             el(
               'div',
               { class: 'usuario-acciones' },
@@ -137,6 +137,39 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
     e.hidden = !msg;
   }
 
+  /* Representante: se elige de los ya registrados, o se escribe si todavía no está */
+  const rep = $('#eq-representante');
+  const opciones = $('#eq-representantes');
+  function pintarRepresentantes(abierta) {
+    opciones.hidden = !abierta;
+    $('#eq-rep-ayuda').hidden = true;
+    if (!abierta) return;
+    const todos = getJugadores().filter((p) => !esJugador(p));
+    const partes = normalizar(rep.value.trim()).split(/\s+/).filter(Boolean);
+    const suyo = (p) => Boolean(editando && claveEquipo(p.equipo) === editando.clave);
+    const lista = todos
+      .filter((p) => { const donde = normalizar(`${nombreCompleto(p)} ${p.codigo ?? ''} ${p.dui ?? ''}`); return partes.every((x) => donde.includes(x)); })
+      .sort((a, b) => Number(suyo(b)) - Number(suyo(a)) || nombreCompleto(a).localeCompare(nombreCompleto(b), 'es')); // primero los de este equipo
+    opciones.hidden = !lista.length;
+    opciones.replaceChildren(...lista.map((p) => el('li', {}, el('button', { type: 'button', onclick: () => elegirRepresentante(p) },
+      el('strong', { text: nombreCompleto(p) }), el('span', { text: [p.codigo, p.equipo || 'Sin equipo'].filter(Boolean).join(' · ') })))));
+    const ayuda = $('#eq-rep-ayuda');
+    ayuda.textContent = !todos.length ? 'Todavía no hay representantes registrados. Se registran en «Nuevo jugador», eligiendo Representante. Mientras tanto puedes escribir el nombre.' : 'Nadie registrado coincide. Se guardará el nombre como lo escribas.';
+    ayuda.hidden = lista.length > 0;
+  }
+  function elegirRepresentante(p) {
+    rep.value = nombreCompleto(p);
+    // Se pone su teléfono; si no tiene, se quita el que era de otra persona
+    const tel = $('#eq-telefono');
+    if (p.telefono || getJugadores().some((x) => x.id !== p.id && x.telefono && x.telefono === tel.value.trim())) tel.value = p.telefono || '';
+    pintarRepresentantes(false);
+  }
+  // Al abrir la lista se ven todos, aunque ya haya un nombre puesto; al escribir se filtra
+  rep.addEventListener('focus', () => { const v = rep.value; rep.value = ''; pintarRepresentantes(true); rep.value = v; rep.select(); });
+  rep.addEventListener('input', () => pintarRepresentantes(true));
+  rep.addEventListener('blur', () => pintarRepresentantes(false));
+  opciones.addEventListener('pointerdown', (ev) => ev.preventDefault()); // que el campo no pierda el foco antes del toque
+
   /** @param {{equipo?: object, alGuardar?: (nombre: string) => void}} [opciones] */
   function abrirEditor({ equipo = null, alGuardar: fn = null } = {}) {
     editando = equipo;
@@ -148,6 +181,7 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
     for (const k of DATOS) $(`#eq-${k}`).value = e[k] ?? '';
     $('#eq-color1').value = e.color1;
     $('#eq-color2').value = e.color2;
+    pintarRepresentantes(false);
     dlgEditor.showModal();
   }
 

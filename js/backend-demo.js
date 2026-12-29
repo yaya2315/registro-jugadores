@@ -64,7 +64,7 @@ export async function crear() {
     { email: 'demo@local', nombre: 'Tú (demostración)', admin: true, agregadoPor: '', agregadoEn: new Date() },
     { email: 'entrenador@gmail.com', nombre: 'Carlos Entrenador', admin: false, agregadoPor: 'demo@local', agregadoEn: new Date() },
   ];
-  let equipos = [{ id: 'eq1', nombre: 'Águilas FC', numero: '7', categoria: 'Oro A', representante: 'Rafael Sosa', telefono: '7111-2222', color1: '#1565c0', color2: '#ffffff' }];
+  let equipos = [{ id: 'eq1', nombre: 'Águilas FC', representante: 'Rafael Sosa Alvarado', telefono: '7111-2222', color1: '#1565c0', color2: '#ffffff' }];
   let ajustes = { torneo: 'Torneo de demostración', categoria: '33 años', lugar: 'Sonsonate', temporada: '2027', edadMinima: 33, cupo: 20 };
   const oyentesAjustes = new Set();
   const oyentesEquipos = new Set();

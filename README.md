@@ -77,7 +77,7 @@ players/{id}/fotos/{clave}       -> { data: "data:image/...;base64,..." }
                                     clave: retrato | ficha_frente | dui_frente | dui_reverso | carnet_frente | carnet_reverso
 ajustes/sello                    -> clave de los carnets (la crea el primer administrador que entra)
 ajustes/torneo                   -> reglas, textos e imágenes del carnet (solo los cambia un administrador)
-equipos/{id}                     -> { nombre, numero, categoria, representante, telefono, color1, color2, patron }
+equipos/{id}                     -> { nombre, representante, telefono, color1, color2, patron }
 documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" única de cada DUI (9 dígitos)
                                     y carnet registrado. También codigo_{código}, que nunca se borra,
                                     y borrado_{id}, que avisa a los demás dispositivos
@@ -95,7 +95,7 @@ documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" únic
 - **Plantilla** (Equipos > Ver plantilla): se inscribe escribiendo el código o el nombre, o pegando una lista de códigos. **Cambiar por otro** da de baja a uno e inscribe al otro en un solo paso.
 - **Reglas** (`js/reglas.js`): edad mínima en años cumplidos (33) y cupo por equipo (20); se cambian en **Administrar > Ajustes del torneo**. Los representantes no cuentan para el cupo ni la edad. A quien no cumple la edad **no se le puede ingresar** como jugador, ni a mano ni al importar: sale un aviso en pantalla. La fecha se compara además con la leída en el DUI y con la edad escrita en la ficha, y si no cuadran se pide revisarla. Un jugador inscrito no puede entrar a otro equipo. Quien está de baja solo puede volver al suyo, salvo que un administrador lo **libere**.
 - Estas reglas las aplica la app. La base de datos solo impide repetir DUI, carnet y código.
-- Cada equipo tiene nombre, número, categoría, representante, teléfono y dos colores. Cambiar el nombre lo cambia en todos sus jugadores. Solo se puede eliminar un equipo sin jugadores.
+- Cada equipo tiene nombre, representante (se elige de los ya registrados, o se escribe), teléfono y dos colores. Cambiar el nombre lo cambia en todos sus jugadores. Solo se puede eliminar un equipo sin jugadores.
 
 ## Pasar datos del sistema anterior
 

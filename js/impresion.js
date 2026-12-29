@@ -40,7 +40,7 @@ export function construirPlanilla(jugadores, { equipo = null, ajustes, fotos = t
   ].filter(Boolean);
   const fila = (p, i) => el('tr', {}, columnas.map(([, clase, dato]) => el('td', { class: clase }, dato(p, i) || '')));
   const filas = [...lista.map(fila), ...Array.from({ length: blancos }, (_, i) => fila(null, lista.length + i))];
-  const linea = [equipo ? equipo.nombre : 'Todos los equipos', equipo?.numero ? `Equipo n.º ${equipo.numero}` : '', equipo?.categoria || ajustes.categoria].filter(Boolean).join(' · ');
+  const linea = [equipo ? equipo.nombre : 'Todos los equipos', ajustes.categoria].filter(Boolean).join(' · ');
 
   return el(
     'div',

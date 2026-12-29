@@ -12,7 +12,7 @@ const VISIBLES = 8;
 export function iniciarPlantilla({ api, getUsuario, getJugadores, getAjustes, retratos, toast, abrirJugador, imprimirHoja }) {
   const dlg = $('#dlg-plantilla');
   const buscar = $('#pt-buscar');
-  let equipo = null; // { nombre, numero, ... } de la lista de equipos
+  let equipo = null; // { nombre, representante, ... } de la lista de equipos
   let sale = null; // en un cambio: el que deja su lugar
   let ocupado = false;
 
@@ -125,7 +125,7 @@ export function iniciarPlantilla({ api, getUsuario, getJugadores, getAjustes, re
     $('#pt-titulo').textContent = equipo.nombre;
     $('#pt-cupo').textContent = `${n} de ${ajustes.cupo} jugadores inscritos`;
     $('#pt-cupo').classList.toggle('lleno', n >= ajustes.cupo);
-    $('#pt-datos').textContent = [equipo.numero ? `Equipo n.º ${equipo.numero}` : '', equipo.categoria || ajustes.categoria, equipo.representante ? `Representante: ${equipo.representante}` : '', equipo.telefono].filter(Boolean).join(' · ');
+    $('#pt-datos').textContent = [ajustes.categoria, equipo.representante ? `Representante: ${equipo.representante}` : '', equipo.telefono].filter(Boolean).join(' · ');
 
     $('#pt-agregar').textContent = sale ? 'Hacer un cambio' : 'Inscribir jugadores';
     const cambio = $('#pt-cambio');

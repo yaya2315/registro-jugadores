@@ -398,13 +398,13 @@ export async function crear({ sdk } = {}) {
     },
 
     /** Guarda el equipo y, si cambió de nombre, lo actualiza en sus jugadores (jugadoresIds). */
-    async guardarEquipo({ id, nombre, color1, color2, patron = 'liso', numero = '', categoria = '', representante = '', telefono = '', jugadoresIds = [], antes = null }) {
+    async guardarEquipo({ id, nombre, color1, color2, patron = 'liso', representante = '', telefono = '', jugadoresIds = [], antes = null }) {
       const ref = id ? F.doc(db, 'equipos', id) : F.doc(F.collection(db, 'equipos'));
-      const cambios = compararEquipo(antes, { nombre, color1, color2, numero, categoria, representante, telefono }, jugadoresIds.length);
+      const cambios = compararEquipo(antes, { nombre, color1, color2, representante, telefono }, jugadoresIds.length);
       // Firestore admite 500 escrituras por lote
       await conReglasAnteriores(MODOS_SIMPLES, async ({ historial }) => {
         const lote = F.writeBatch(db);
-        lote.set(ref, { nombre, color1, color2, patron, numero, categoria, representante, telefono, actualizadoEn: F.serverTimestamp() });
+        lote.set(ref, { nombre, color1, color2, patron, representante, telefono, actualizadoEn: F.serverTimestamp() });
         for (const j of jugadoresIds.slice(0, 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre, actualizadoEn: F.serverTimestamp() });
         if (historial && cambios.length) anotar(lote, { accion: antes ? 'editar' : 'crear', tipo: 'equipo', objetivoId: ref.id, nombre, cambios });
         await lote.commit();

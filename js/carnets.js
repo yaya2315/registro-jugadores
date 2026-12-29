@@ -273,7 +273,7 @@ export async function dibujarCarnet(p, equipo, ajustes, marca) {
   dato(ctx, 'Nombre de equipo:', p.equipo || 'Sin equipo', D + 2, 43.9, W - 12);
   barra(ctx, D, 46, W, 5.2);
   dato(ctx, 'Deporte:', ajustes.deporte, D + 2, 50, 36);
-  dato(ctx, 'Categoría:', equipo?.categoria || ajustes.categoria, 43, 50, 36);
+  dato(ctx, 'Categoría:', ajustes.categoria, 43, 50, 36);
   barra(ctx, D, 52.1, W, 5.2);
   dato(ctx, 'Lugar:', ajustes.lugar, D + 2, 56.1, 36);
   const dia = aFecha(p.inscritoEn) ?? new Date();

@@ -18,7 +18,7 @@ assert.deepEqual(await leerXlsx(new Uint8Array(await xlsx.arrayBuffer())), [['No
 // Títulos como los del sistema anterior, con una línea de encabezado antes
 const filas = [['LISTADO DE JUGADORES'], ['Código jugador', 'Nombre', '# DUI', 'Fecha Nacimiento', '# de Inscripción', 'Edad', 'Tipo de Inscripción', 'Fecha registro', 'Equipo']];
 assert.deepEqual(reconocerColumnas(filas), { inicio: 1, titulos: filas[1], mapa: { codigo: 0, nombre: 1, dui: 2, nacimiento: 3, inscripcion: 4, tipo: 6, registro: 7, equipo: 8 } });
-assert.deepEqual(reconocerColumnas([['Nombres', 'Apellidos', 'N° Equipo', 'Equipo']]).mapa, { nombres: 0, apellidos: 1, numeroEquipo: 2, equipo: 3 });
+assert.deepEqual(reconocerColumnas([['Nombres', 'Apellidos', 'N° Equipo', 'Equipo']]).mapa, { nombres: 0, apellidos: 1, equipo: 3 });
 assert.deepEqual(reconocerColumnas([['Nombres', 'DUI']]).mapa, { nombre: 0, dui: 1 });
 
 assert.deepEqual(separarNombre('JUAN CARLOS PÉREZ NÚÑEZ'), { nombres: 'Juan Carlos', apellidos: 'Pérez Núñez' });

@@ -55,7 +55,7 @@ export const rol = (admin) => (admin ? 'Administrador' : 'Usuario');
 
 export function compararEquipo(antes, despues, jugadores = 0) {
   const cambios = [];
-  for (const [k, campo] of [['nombre', 'Nombre'], ['numero', 'Número'], ['categoria', 'Categoría'], ['representante', 'Representante'], ['telefono', 'Teléfono'], ['color1', 'Color principal'], ['color2', 'Segundo color']]) {
+  for (const [k, campo] of [['nombre', 'Nombre'], ['representante', 'Representante'], ['telefono', 'Teléfono'], ['color1', 'Color principal'], ['color2', 'Segundo color']]) {
     const [x, y] = [corto(antes?.[k]), corto(despues?.[k])];
     if (x !== y) cambios.push({ campo, antes: x, despues: y });
   }

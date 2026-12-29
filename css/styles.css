@@ -755,3 +755,13 @@ button.pt-quien:focus-visible { outline: 3px solid var(--verde); outline-offset:
 .ed-texto { display: grid; gap: 8px; }
 .ed-texto p { margin: 0; }
 .ed-texto p:first-child { font-weight: 650; }
+
+/* Lista para elegir al representante de un equipo */
+.eq-rep { display: grid; gap: 6px; }
+.eq-opciones { list-style: none; margin: 0; padding: 0; max-height: 232px; overflow-y: auto; border: 1px solid var(--borde); border-radius: var(--radio); }
+.eq-opciones li + li { border-top: 1px solid var(--borde); }
+.eq-opciones button { display: grid; gap: 1px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.eq-opciones button:hover, .eq-opciones button:focus-visible { background: var(--verde-claro); }
+.eq-opciones button:focus-visible { outline: 2px solid var(--verde); outline-offset: -2px; }
+.eq-opciones strong { overflow-wrap: anywhere; line-height: 1.2; }
+.eq-opciones span { color: var(--suave); font-size: .88rem; }
