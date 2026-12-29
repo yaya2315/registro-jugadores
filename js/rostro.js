@@ -1,20 +1,20 @@
-// Saca del DUI o carnet la foto de la persona, como foto de carnet: cabeza, cuello e inicio de los hombros.
+// Saca la foto de la persona de una ficha, un DUI o un carnet, con su fondo y tal como es.
 //
 //   1. BlazeFace (MediaPipe) encuentra la cara.
-//   2. Se recorta un retrato 3:4 ajustado, para que no entre el texto de la tarjeta.
-//   3. Un segmentador de personas quita el fondo; si falla, la foto queda con el fondo del documento.
-//   4. Retoque mínimo: solo un poco de contraste.
+//   2. Si es una foto de papel (pegada en la ficha o suelta), se buscan sus cuatro bordes (marco-foto.js), se
+//      endereza y se recorta justo por ahí.
+//   3. Si no tiene bordes, como la del DUI, se recorta un retrato 3:4 alrededor de la cara.
 //
 // Todo corre en el navegador: la foto no se envía a ningún servidor.
 // Si no se puede cargar o no hay rostro, devuelve null y la app deja tomar la foto a mano.
 
-import { RETRATO_W, RETRATO_H } from './images.js';
+import { buscarMarco, perspectiva } from './marco-foto.js';
 
 const VERSION = '0.10.14';
 const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
 const MODELOS = 'https://storage.googleapis.com/mediapipe-models';
 const MODELO_ROSTRO = `${MODELOS}/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite`;
-const MODELO_PERSONA = `${MODELOS}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite`;
+
 
 /* ------------------------------------------------------------------ */
 /* Carga perezosa de los modelos                                       */
@@ -22,7 +22,7 @@ const MODELO_PERSONA = `${MODELOS}/image_segmenter/selfie_segmenter/float16/late
 
 let vision = null;
 let detector = null;
-let segmentador = null;
+
 
 function cargarVision() {
   vision ??= (async () => {
@@ -45,20 +45,6 @@ function obtenerDetector() {
   })();
   detector.catch(() => { detector = null; });
   return detector;
-}
-
-function obtenerSegmentador() {
-  segmentador ??= (async () => {
-    const { lib, archivos } = await cargarVision();
-    return lib.ImageSegmenter.createFromOptions(archivos, {
-      baseOptions: { modelAssetPath: MODELO_PERSONA, delegate: 'CPU' },
-      runningMode: 'IMAGE',
-      outputConfidenceMasks: true,
-      outputCategoryMask: false,
-    });
-  })();
-  segmentador.catch(() => { segmentador = null; });
-  return segmentador;
 }
 
 /* ------------------------------------------------------------------ */
@@ -120,98 +106,117 @@ async function detectarRostros(det, canvas) {
 }
 
 /**
- * Caja 3:4 de foto de carnet: cabello arriba y, abajo, el cuello y el inicio de los hombros.
- * Termina poco después de la barbilla porque en el DUI, más abajo, ya hay texto impreso sobre la foto.
- * (El cuadro del detector va de las cejas a la barbilla.)
+ * Caja 3:4 alrededor de la cara. En un documento termina poco después de la barbilla, porque más abajo ya hay
+ * texto impreso; en una foto de la persona entran también los hombros. (El detector va de las cejas a la barbilla.)
  */
-function cajaRetrato(rostro, W, H) {
+function cajaRetrato(rostro, W, H, persona) {
   const cx = rostro.x + rostro.w / 2;
-  const cy = rostro.y + rostro.h * 0.39;
-  let h = rostro.h * 1.7;
+  const cy = rostro.y + rostro.h * (persona ? 0.55 : 0.39);
+  let h = rostro.h * (persona ? 2.3 : 1.7);
   let w = (h * 3) / 4;
   const ajuste = Math.min(1, W / w, H / h);
   w *= ajuste;
   h *= ajuste;
-  return {
-    x: Math.min(Math.max(cx - w / 2, 0), W - w),
-    y: Math.min(Math.max(cy - h / 2, 0), H - h),
-    w,
-    h,
+  return { x: Math.min(Math.max(cx - w / 2, 0), W - w), y: Math.min(Math.max(cy - h / 2, 0), H - h), w, h };
+}
+
+/* ------------------------------------------------------------------ */
+/* Foto de papel                                                       */
+/* ------------------------------------------------------------------ */
+
+const CARA = 110; // ancho de la cara, en puntos, en la imagen donde se buscan los bordes
+
+/** Zona alrededor de la cara, girada `grados` y reducida. */
+function zonaDeBusqueda(canvas, f, grados) {
+  const e = CARA / f.w;
+  const [W, H] = [CARA * 4, Math.round(f.h * e * 4.1)];
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  const cara = { x: W / 2 - CARA / 2, y: f.h * e * 1.45, w: CARA, h: f.h * e };
+  const centro = { x: W / 2, y: cara.y + cara.h / 2 };
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, W, H);
+  ctx.translate(centro.x, centro.y);
+  ctx.rotate((-grados * Math.PI) / 180);
+  ctx.scale(e, e);
+  ctx.drawImage(canvas, -(f.x + f.w / 2), -(f.y + f.h / 2));
+  return { datos: ctx.getImageData(0, 0, W, H).data, W, H, cara, centro, e };
+}
+
+/** Las cuatro esquinas de la foto donde está esa cara, o null si no se distinguen sus bordes. */
+async function bordesDeFoto(canvas, f) {
+  let mejor = null;
+  const probar = async (grados) => {
+    await new Promise((r) => setTimeout(r)); // deja respirar a la pantalla
+    const z = zonaDeBusqueda(canvas, f, grados);
+    const m = buscarMarco(z.datos, z.W, z.H, z.cara);
+    if (m && (!mejor || m.puntaje > mejor.puntaje)) mejor = { ...m, grados, centro: z.centro, e: z.e };
   };
+  for (let g = -9; g <= 9; g += 3) await probar(g);
+  if (!mejor) return null;
+  const base = mejor.grados;
+  for (const g of [-1.5, -0.75, 0.75, 1.5]) await probar(base + g);
+  // Las esquinas, de vuelta en medidas de `canvas`
+  const r = (mejor.grados * Math.PI) / 180;
+  return mejor.afinar().map(({ x, y }) => {
+    const [u, v] = [(x - mejor.centro.x) / mejor.e, (y - mejor.centro.y) / mejor.e];
+    return { x: f.x + f.w / 2 + u * Math.cos(r) - v * Math.sin(r), y: f.y + f.h / 2 + u * Math.sin(r) + v * Math.cos(r) };
+  });
 }
 
-/* ------------------------------------------------------------------ */
-/* Quitar el fondo                                                     */
-/* ------------------------------------------------------------------ */
-
-const suavizar = (m) => {
-  const t = Math.min(1, Math.max(0, (m - 0.3) / 0.4));
-  return t * t * (3 - 2 * t);
-};
-
-/** Aplica una máscara en canvas (su canal alfa) a `base`, con bordes suavizados. */
-function aplicarMascaraCanvas(base, mascara, desenfoque) {
-  const suave = document.createElement('canvas');
-  suave.width = base.width;
-  suave.height = base.height;
-  const sctx = suave.getContext('2d');
-  sctx.filter = `blur(${desenfoque}px)`;
-  sctx.drawImage(mascara, 0, 0);
-  const ctx = base.getContext('2d');
-  ctx.globalCompositeOperation = 'destination-in';
-  ctx.drawImage(suave, 0, 0);
-  ctx.globalCompositeOperation = 'source-over';
-}
-
-/** Máscara de persona del segmentador. Devuelve null si el resultado no es creíble. */
-async function mascaraPersona(base) {
-  const seg = await obtenerSegmentador();
-  const res = seg.segment(base);
-  try {
-    const mc = res.confidenceMasks?.[0];
-    if (!mc) return null;
-    const datos = mc.getAsFloat32Array();
-    const w = mc.width, h = mc.height;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    const img = ctx.createImageData(w, h);
-    let cubierto = 0;
-    for (let i = 0; i < datos.length; i++) {
-      const a = suavizar(datos[i]);
-      img.data[i * 4 + 3] = Math.round(a * 255);
-      if (a > 0.5) cubierto++;
-    }
-    ctx.putImageData(img, 0, 0);
-
-    // La cara debe quedar dentro de "persona" y la persona no puede ser casi nada ni casi todo.
-    const centro = datos[Math.round(h * 0.45) * w + Math.round(w * 0.5)];
-    const fraccion = cubierto / datos.length;
-    if (centro < 0.5 || fraccion < 0.2 || fraccion > 0.93) return null;
-
-    if (w === base.width && h === base.height) return canvas;
-    const igual = document.createElement('canvas');
-    igual.width = base.width;
-    igual.height = base.height;
-    igual.getContext('2d').drawImage(canvas, 0, 0, igual.width, igual.height);
-    return igual;
-  } finally {
-    res.close?.();
+/** Foto derecha a partir de sus cuatro esquinas, aunque el papel esté torcido o visto de lado. */
+function enderezar(canvas, q) {
+  const lado = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const [w, h] = [(lado(q[0], q[1]) + lado(q[3], q[2])) / 2, (lado(q[0], q[3]) + lado(q[1], q[2])) / 2];
+  const k = Math.min(1, ALTO_MAXIMO / h);
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [Math.round(w * k), Math.round(h * k)];
+  // Se reduce antes de leer punto por punto, para que no quede áspera
+  const [ox, oy] = [Math.max(0, Math.min(...q.map((p) => p.x)) - 4), Math.max(0, Math.min(...q.map((p) => p.y)) - 4)];
+  const [aw, ah] = [Math.min(canvas.width, Math.max(...q.map((p) => p.x)) + 4) - ox, Math.min(canvas.height, Math.max(...q.map((p) => p.y)) + 4) - oy];
+  const o = document.createElement('canvas');
+  [o.width, o.height] = [Math.round(aw * k), Math.round(ah * k)];
+  const octx = o.getContext('2d', { willReadFrequently: true });
+  octx.imageSmoothingQuality = 'high';
+  octx.drawImage(canvas, ox, oy, aw, ah, 0, 0, o.width, o.height);
+  const { data: de } = octx.getImageData(0, 0, o.width, o.height);
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(c.width, c.height);
+  // Un poco hacia adentro, para que no quede una raya del papel o de la sombra
+  const orilla = 0.02;
+  const lugar = perspectiva(q, 1, 1);
+  for (let y = 0, i = 0; y < c.height; y++) for (let x = 0; x < c.width; x++, i += 4) {
+    const [px, py] = lugar(orilla + (1 - 2 * orilla) * ((x + 0.5) / c.width), orilla + (1 - 2 * orilla) * ((y + 0.5) / c.height));
+    const sx = Math.min(o.width - 1.001, Math.max(0, (px - ox) * k - 0.5)), sy = Math.min(o.height - 1.001, Math.max(0, (py - oy) * k - 0.5));
+    const [x0, y0] = [Math.floor(sx), Math.floor(sy)];
+    const [fx, fy] = [sx - x0, sy - y0];
+    const j = (y0 * o.width + x0) * 4, abajo = o.width * 4;
+    for (let n = 0; n < 3; n++) img.data[i + n] = (de[j + n] * (1 - fx) + de[j + 4 + n] * fx) * (1 - fy) + (de[j + abajo + n] * (1 - fx) + de[j + abajo + 4 + n] * fx) * fy;
+    img.data[i + 3] = 255;
   }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+const ALTO_MAXIMO = 640;
+/** Dibuja en un canvas nuevo de w × h puntos del original, sin agrandar. */
+function lienzoFoto(w, h) {
+  const k = Math.min(1, ALTO_MAXIMO / h);
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k);
+  c.height = Math.round(h * k);
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.scale(k, k);
+  return { c, ctx };
 }
 
 /* ------------------------------------------------------------------ */
 /* Resultado                                                           */
 /* ------------------------------------------------------------------ */
-
-let soportaWebp = null;
-/** WebP con transparencia pesa ~10 veces menos que PNG; Safari no sabe crearlo, ahí se usa PNG. */
-function aData(canvas) {
-  soportaWebp ??= document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp');
-  return soportaWebp ? canvas.toDataURL('image/webp', 0.85) : canvas.toDataURL('image/png');
-}
 
 /**
  * La cara principal de una foto, con su posición en fracciones de la imagen (0 a 1), o null.
@@ -234,34 +239,29 @@ export async function buscarRostro(canvas) {
 
 /**
  * @param {HTMLCanvasElement} canvas  foto a color de un documento (o de una persona)
- * @param {object} [conocido]  la cara, si ya se buscó con buscarRostro en esta misma foto
- * @returns {Promise<string|null>} retrato 3:4 sin fondo (data URL con transparencia), o null si no hay rostro
+ * @param {{rostro?: object|null, grande?: HTMLCanvasElement, persona?: boolean, bordes?: boolean}} [o]
+ *   rostro: la cara, si ya se buscó con buscarRostro en esta misma foto · grande: la misma foto con más detalle ·
+ *   persona: no es un documento, sino la foto del jugador que alguien tomó o subió · bordes: false si la foto está
+ *   impresa en la tarjeta, como en el DUI, y no hay papel que buscar
+ * @returns {Promise<string|null>} la foto del jugador (JPEG, data URL), o null si no hay rostro
  */
-export async function extraerRostro(canvas, conocido = null) {
-  const W = canvas.width, H = canvas.height;
-  const f = conocido ?? (await buscarRostro(canvas));
-  if (!f) return null;
-  const rostro = { x: f.x * W, y: f.y * H, w: f.w * W, h: f.h * H };
-  const caja = cajaRetrato(rostro, W, H);
+export async function extraerRostro(canvas, { rostro = null, grande = canvas, persona = false, bordes = true } = {}) {
+  const r = rostro ?? (await buscarRostro(canvas));
+  if (!r) return null;
+  const W = grande.width, H = grande.height;
+  const f = { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H };
+  const listo = (c) => c.toDataURL('image/jpeg', 0.86);
 
-  // Retrato base con un retoque mínimo (solo un poco de contraste).
-  const base = document.createElement('canvas');
-  base.width = RETRATO_W;
-  base.height = RETRATO_H;
-  const ctx = base.getContext('2d');
-  ctx.imageSmoothingQuality = 'high';
-  ctx.filter = 'contrast(1.06) saturate(1.04)';
-  ctx.drawImage(canvas, caja.x, caja.y, caja.w, caja.h, 0, 0, RETRATO_W, RETRATO_H);
-  ctx.filter = 'none';
-
-  let mascara = null;
-  try {
-    mascara = await mascaraPersona(base);
-  } catch (e) {
-    console.warn('Segmentación:', e);
+  // Ya viene recortada, como una foto de carnet digital: se deja entera
+  if (persona && r.h > 0.3 && W / H > 0.6 && W / H < 1.02) {
+    const { c, ctx } = lienzoFoto(W, H);
+    ctx.drawImage(grande, 0, 0);
+    return listo(c);
   }
-  // Quita el fondo; si no se pudo separar a la persona, queda la foto tal como está en el documento
-  if (mascara) aplicarMascaraCanvas(base, mascara, 1.2);
-
-  return aData(base);
+  const esquinas = bordes ? await bordesDeFoto(grande, f) : null;
+  if (esquinas) return listo(enderezar(grande, esquinas));
+  const caja = cajaRetrato(f, W, H, persona);
+  const { c, ctx } = lienzoFoto(caja.w, caja.h);
+  ctx.drawImage(grande, -caja.x, -caja.y);
+  return listo(c);
 }

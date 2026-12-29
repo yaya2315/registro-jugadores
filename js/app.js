@@ -6,7 +6,7 @@ import { girar, leerDocumento } from './lectura.js';
 import { extraerRostro } from './rostro.js';
 import { parsearLecturas, validarDUI, formatearDUI, normalizar, claveDocumento } from './parser.js';
 import { $, $$, el, DOCS, ladosDe, CLAVES, tituloFoto, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, iguales, leerFotosDe, aFecha, plural, versionFoto } from './util.js';
-import { ESTADOS, esJugador, estadoDe, inscritos, leerCodigo, mismoEquipo, motivoEdad, motivoNoEntra, ocupados, prefijoCodigo, problemas, siguienteNumero, tieneFoto } from './reglas.js';
+import { ESTADOS, esJugador, estadoDe, inscritos, leerCodigo, mismoEquipo, comprobarFecha, motivoEdad, motivoNoEntra, ocupados, prefijoCodigo, problemas, siguienteNumero, tieneFoto } from './reglas.js';
 import { datosFicha } from './ficha.js';
 import { leerManuscrito } from './manuscrita.js';
 import { leerEnlace, marcaDe, revisarMarca } from './marca.js';
@@ -775,9 +775,74 @@ async function iniciar() {
     nota.hidden = !texto;
   }
 
+  /* --- Edad: se avisa en pantalla y no se deja ingresar a quien no la cumple --- */
+
+  const dlgEdad = $('#dlg-edad');
+  let edadAvisada = ''; // para no repetir el mismo aviso; al guardar sale siempre
+  let fechaRevisada = ''; // la persona dijo que ya comparó esa fecha con el documento
+
+  const personaDelForm = () => ({ funcion: campos.funcion.value, fechaNacimiento: campos.fechaNacimiento.value || existente?.fechaNacimiento || '' });
+
+  /** Fecha y edad que se leyeron en los documentos de este formulario. */
+  function leidoEnDocumentos() {
+    const dui = ['dui_frente', 'dui_reverso'].map((c) => textos[c]).filter(Boolean);
+    const ficha = textos.ficha_frente;
+    return {
+      fechaDui: dui.length ? parsearLecturas('DUI', dui).fechaNacimiento : '',
+      // La letra a mano se lee con errores: si la persona ya la corrigió, vale lo que escribió
+      fechaFicha: ficha && !tocados.has('fechaNacimiento') ? datosFicha(ficha).fechaNacimiento : '',
+      edadFicha: ficha?.mano?.edadEscrita ?? '',
+    };
+  }
+
+  /** @returns {Promise<string>} 'corregir' o el valor del otro botón */
+  function preguntarEdad(titulo, lineas, valor, texto) {
+    $('#ed-titulo').textContent = titulo;
+    $('#ed-texto').replaceChildren(...lineas.map((l) => el('p', { text: l })));
+    Object.assign($('#ed-otro'), { value: valor, textContent: texto });
+    dlgEdad.returnValue = '';
+    if (!dlgEdad.open) dlgEdad.showModal();
+    return new Promise((ok) => dlgEdad.addEventListener('close', () => {
+      const r = dlgEdad.returnValue || 'corregir';
+      if (r === 'corregir') { campos.fechaNacimiento.scrollIntoView({ block: 'center' }); campos.fechaNacimiento.focus(); }
+      ok(r);
+    }, { once: true }));
+  }
+
+  /**
+   * Revisa la edad y que la fecha cuadre con los documentos.
+   * @param {boolean} alGuardar  si no, solo avisa una vez por cada fecha
+   * @returns {Promise<boolean>} true si se puede seguir
+   */
+  async function revisarEdad(alGuardar = false) {
+    const p = personaDelForm();
+    const clave = `${p.fechaNacimiento}|${p.funcion}`;
+    if (!p.fechaNacimiento || dlgEdad.open || (!alGuardar && edadAvisada === clave)) return !dlgEdad.open;
+    const falta = motivoEdad(p, ajustes());
+    const deLetra = origen.fechaNacimiento === 'ficha' ? ['La fecha se leyó de letra a mano: compárala primero con la ficha.'] : [];
+    const noCuadra = comprobarFecha(p.fechaNacimiento, leidoEnDocumentos());
+    if (falta) {
+      edadAvisada = clave;
+      const r = await preguntarEdad('No cumple la edad', [`${falta}.`, `Nació el ${fechaLegible(p.fechaNacimiento)}. Para jugar hay que tener ${ajustes().edadMinima} años cumplidos: no se puede ingresar como jugador.`, ...noCuadra, ...deLetra], 'representante', 'Es representante');
+      if (r !== 'representante') return false;
+      campos.funcion.value = 'representante';
+      campos.funcion.dispatchEvent(new Event('input', { bubbles: true }));
+      revisarReglas();
+      return true;
+    }
+    if (noCuadra.length && fechaRevisada !== p.fechaNacimiento) {
+      edadAvisada = clave;
+      const r = await preguntarEdad('Revisa la fecha de nacimiento', [`Aquí dice ${fechaLegible(p.fechaNacimiento)} (${edad(p.fechaNacimiento)} años).`, ...noCuadra, 'Compárala con el documento antes de guardar.'], 'revisada', 'Ya la revisé');
+      if (r !== 'revisada') return false;
+      fechaRevisada = p.fechaNacimiento;
+    }
+    return true;
+  }
+  for (const k of ['fechaNacimiento', 'funcion']) campos[k].addEventListener('change', () => { if (campos.fechaNacimiento.value >= '1900') revisarEdad(); });
+
   /** Por qué no puede entrar al equipo elegido, o ''. */
   const impedimento = () =>
-    motivoNoEntra({ id: (editando ?? existente)?.id, equipo: '', estado: '', funcion: campos.funcion.value, fechaNacimiento: campos.fechaNacimiento.value || existente?.fechaNacimiento || '' }, campos.equipo.value, { jugadores: players, ajustes: ajustes() });
+    motivoNoEntra({ id: (editando ?? existente)?.id, equipo: '', estado: '', ...personaDelForm() }, campos.equipo.value, { jugadores: players, ajustes: ajustes() });
 
   function aplicarTextosForm() {
     $('#form-titulo').textContent = editando ? 'Editar jugador' : existente ? 'Actualizar jugador' : 'Nuevo jugador';
@@ -948,6 +1013,7 @@ async function iniciar() {
     let leyoRostro = false;
     let ocrOk = false;
     let derecha = proc.colorCanvas;
+    let grande = proc.grande; // la misma foto con más detalle
     let rostro = null;
 
     try {
@@ -963,6 +1029,7 @@ async function iniciar() {
         if (r.giro) {
           // La foto venía de lado o al revés: se guarda derecha
           derecha = girar(proc.colorCanvas, r.giro);
+          grande = girar(proc.grande, r.giro);
           mia.dataUrl = comprimir(derecha);
           pintarSlot(clave);
         }
@@ -977,7 +1044,7 @@ async function iniciar() {
     if (fotosDoc[clave] && debeBuscarRostro(clave)) {
       try {
         estadoOcr(true, 'Buscando la foto del jugador…');
-        const url = await extraerRostro(derecha, rostro);
+        const url = await extraerRostro(derecha, { rostro, grande, bordes: doc !== 'dui' });
         if (url && fotosDoc[clave] && debeBuscarRostro(clave)) {
           await ponerRetrato({ dataUrl: url, manual: false, origen: clave });
           leyoRostro = true;
@@ -1005,6 +1072,7 @@ async function iniciar() {
     else if (existente) msg = `Este jugador ya está registrado (${nombreCompleto(existente)}). Si guardas, se actualiza su ficha; no se crea otro.`;
     toast(msg, Boolean(conflicto) || (!partes.length && !existente));
     if (doc === 'ficha' && ocrOk) await leerLetra(clave);
+    if (dlgForm.open && fotosDoc[clave]) revisarEdad();
   }
 
   /** Segunda parte de la ficha: lo escrito a mano. Tarda más, así que se puede seguir llenando mientras tanto. */
@@ -1189,9 +1257,9 @@ async function iniciar() {
     if (!archivo.type.startsWith('image/')) return toast('Elige un archivo de imagen.', true);
     try {
       estadoOcr(true, 'Preparando la foto del jugador…');
-      const canvas = await cargarCanvas(archivo);
+      const canvas = await cargarCanvas(archivo, 1800);
       let url = null;
-      try { url = await extraerRostro(canvas); } catch (e) { console.warn('Rostro:', e); }
+      try { url = await extraerRostro(canvas, { persona: true }); } catch (e) { console.warn('Rostro:', e); }
       await ponerRetrato({ dataUrl: url || recorteCentrado(canvas), manual: true }, url ? undefined : 'No se distingue una cara en la foto');
     } catch (e) {
       console.error(e);
@@ -1213,7 +1281,7 @@ async function iniciar() {
     pintarRetrato();
   });
 
-  /** Vuelve a sacar la cara (sin fondo) de las fotos de documento que ya están en el formulario. */
+  /** Vuelve a sacar la foto del jugador de las fotos de documento que ya están en el formulario. */
   $('#ret-doc').addEventListener('click', async () => {
     const clave = ['ficha_frente', 'dui_frente', 'carnet_frente', 'dui_reverso', 'carnet_reverso'].find((c) => fotosDoc[c]);
     if (!clave) return toast('Primero agrega la foto de la ficha, el DUI o el carnet.', true);
@@ -1224,7 +1292,7 @@ async function iniciar() {
       await img.decode();
       const canvas = el('canvas', { width: img.naturalWidth, height: img.naturalHeight });
       canvas.getContext('2d').drawImage(img, 0, 0);
-      const url = await extraerRostro(canvas);
+      const url = await extraerRostro(canvas, { bordes: !clave.startsWith('dui') });
       if (!url) return toast('No se encontró un rostro en esa foto. Toma o sube la foto del jugador.', true);
       await ponerRetrato({ dataUrl: url, manual: false, origen: clave });
       toast('Foto del jugador actualizada.');
@@ -1253,6 +1321,7 @@ async function iniciar() {
     retrato = null;
     sinRetrato = false;
     tocados.clear();
+    edadAvisada = fechaRevisada = '';
     for (const k of Object.keys(origen)) delete origen[k];
     form.reset();
     errorForm('');
@@ -1524,6 +1593,9 @@ async function iniciar() {
     if (!existente && !campos.equipo.value) return errorForm('Elige el equipo del jugador (o «Sin equipo»).');
     if (!datos.dui && !datos.inscripcion && !datos.carnet) return errorForm('Escribe el número de DUI o el de inscripción.');
     const quien = editando ?? existente;
+    if (!quien && !datos.fechaNacimiento && motivoEdad(datos, ajustes())) return errorForm(`Escribe la fecha de nacimiento: sin ella no se puede comprobar que tenga ${ajustes().edadMinima} años.`);
+    if (!(await revisarEdad(true))) return;
+    datos.funcion = campos.funcion.value; // pudo cambiar en el aviso
     if (datos.equipo && (!quien || estadoDe(quien) === 'libre')) {
       const no = impedimento();
       if (no) return errorForm(`No se puede inscribir en ${datos.equipo}. ${no}. Para guardarlo en la base sin inscribirlo, elige «Sin equipo».`);

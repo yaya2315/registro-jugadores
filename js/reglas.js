@@ -29,12 +29,13 @@ export function ajustesSeguros(d) {
 
 const PARTICULAS = new Set(['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'SAN', 'SANTA', 'VDA']);
 
-/** Iniciales de los dos apellidos. Con uno solo, la segunda letra es X: Solís -> SX. */
+/** Iniciales de los dos apellidos: Mejía Rivas -> MR. Con uno solo, la del primer nombre y la del apellido: Luis Solís -> LS. */
 export function prefijoCodigo({ apellidos = '', nombres = '' } = {}) {
   const palabras = (s) => normalizar(s).replace(/[^A-Z\s]/g, ' ').split(/\s+/).filter(Boolean);
   const utiles = (s) => { const p = palabras(s); const u = p.filter((x) => !PARTICULAS.has(x)); return u.length ? u : p; };
-  const [a, b] = utiles(apellidos).length ? utiles(apellidos) : utiles(nombres);
-  return `${a?.[0] ?? 'X'}${b?.[0] ?? 'X'}`;
+  const [a, n] = [utiles(apellidos), utiles(nombres)];
+  const [x, y] = a.length > 1 ? a : a.length ? [n[0], a[0]] : n;
+  return `${x?.[0] ?? 'X'}${y?.[0] ?? 'X'}`;
 }
 export const armarCodigo = (prefijo, n) => `${prefijo}${String(n).padStart(3, '0')}`;
 
@@ -93,6 +94,24 @@ export function motivoEdad(p, ajustes, dia) {
   const e = edadEn(p.fechaNacimiento, dia);
   if (e == null) return 'La fecha de nacimiento no es posible';
   return e < ajustes.edadMinima ? `Tiene ${e} años: cumple ${ajustes.edadMinima} el ${cumple(p.fechaNacimiento, ajustes.edadMinima)}` : '';
+}
+
+/**
+ * Compara la fecha que se va a guardar con lo que se leyó en los documentos.
+ * @param {{fechaDui?: string, fechaFicha?: string, edadFicha?: string}} leido
+ * @returns {string[]}  lo que no cuadra, en frases para mostrar
+ */
+export function comprobarFecha(fecha, { fechaDui = '', fechaFicha = '', edadFicha = '' }, dia = new Date()) {
+  const e = edadEn(fecha, dia);
+  if (e == null) return [];
+  const ver = (iso) => iso.split('-').reverse().join('/');
+  const no = [];
+  if (fechaDui && fechaDui !== fecha) no.push(`En el DUI se leyó ${ver(fechaDui)}.`);
+  if (fechaFicha && fechaFicha !== fecha) no.push(`En la ficha se leyó ${ver(fechaFicha)}.`);
+  // La ficha pudo llenarse antes: hoy puede tener hasta tres años más de los que dice
+  const escrita = Number(edadFicha);
+  if (escrita && (e < escrita || e > escrita + 3)) no.push(`La ficha dice ${escrita} años, y con esa fecha tendría ${e}.`);
+  return no;
 }
 
 /* ---------- ¿Puede entrar a un equipo? ---------- */

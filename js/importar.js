@@ -50,19 +50,20 @@ export function iniciarImportar({ api, getUsuario, getJugadores, getAjustes, get
     boton.disabled = true;
     if (!('nombre' in mapa) && !('nombres' in mapa && 'apellidos' in mapa)) return error('Indica en qué columna está el nombre (o los nombres y los apellidos).');
     listo = armarJugadores(filas.slice(tabla.inicio + 1), { mapa, jugadores: getJugadores(), ajustes: getAjustes(), orden: $('#im-orden').value, fechas: $('#im-fechas').value, inscribir: $('#im-inscribir').checked });
-    const { nuevos, repetidos, avisos, equipos } = listo;
+    const { nuevos, repetidos, menores, avisos, equipos } = listo;
     const inscritos = nuevos.filter((p) => p.estado).length;
     $('#im-resumen').textContent = [
       `${plural(nuevos.length, 'jugador nuevo', 'jugadores nuevos')}: ${inscritos} con equipo y ${nuevos.length - inscritos} sin equipo.`,
       equipos.size ? `${plural(equipos.size, 'equipo', 'equipos')} en la tabla.` : '',
       repetidos.length ? `${repetidos.length} ya registrados, que se omiten.` : '',
+      menores.length ? `${menores.length} no ${menores.length === 1 ? 'cumple' : 'cumplen'} la edad y no se ${menores.length === 1 ? 'ingresa' : 'ingresan'}.` : '',
       avisos.length ? `${avisos.length} con algo por revisar.` : '',
     ].filter(Boolean).join(' ');
     $('#im-muestra').replaceChildren(
       el('thead', {}, el('tr', {}, ['Código', 'Nombres', 'Apellidos', 'DUI', 'Nacimiento', 'Insc.', 'Equipo'].map((t) => el('th', { text: t })))),
       el('tbody', {}, nuevos.slice(0, 8).map((p) => el('tr', {}, [p.codigo, p.nombres, p.apellidos, p.dui, fechaLegible(p.fechaNacimiento), p.inscripcion, p.equipo].map((t) => el('td', { text: t || '—' }))))),
     );
-    const detalles = [...repetidos, ...avisos];
+    const detalles = [...menores, ...repetidos, ...avisos];
     $('#im-detalles').hidden = !detalles.length;
     $('#im-detalles summary').textContent = `Ver los ${detalles.length} omitidos o por revisar`;
     $('#im-detalles ul').replaceChildren(...detalles.map((d) => el('li', {}, el('strong', { text: d.nombre }), ` ${d.motivo}.`)));

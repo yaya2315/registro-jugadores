@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import * as R from '../js/reglas.js';
 
-// Código: iniciales de los apellidos, sin contar "de", "la"…; un solo apellido usa X
+// Código: iniciales de los apellidos, sin contar "de", "la"…; con un solo apellido, la del primer nombre y la suya
 const pre = (apellidos) => R.prefijoCodigo({ apellidos });
-assert.deepEqual(['Quijano Castro', 'Mejía Rivas', 'De León Carranza', 'De la Cruz Ñurinda', 'Solís', 'Vda. de Ávila Peña'].map(pre), ['QC', 'MR', 'LC', 'CN', 'SX', 'AP']);
+assert.deepEqual(['Quijano Castro', 'Mejía Rivas', 'De León Carranza', 'De la Cruz Ñurinda', 'Vda. de Ávila Peña'].map(pre), ['QC', 'MR', 'LC', 'CN', 'AP']);
+assert.equal(R.prefijoCodigo({ nombres: 'Luis Alberto', apellidos: 'Solís' }), 'LS');
+assert.equal(R.prefijoCodigo({ nombres: 'Ana', apellidos: 'De la Rosa' }), 'AR');
 assert.equal(R.prefijoCodigo({ nombres: 'Pedro' }), 'PX');
 assert.equal(R.armarCodigo('QC', 17), 'QC017');
 assert.deepEqual(['mr32', 'MR-032', ' mr 0032 ', 'MR000', 'M32', 'Marcos'].map(R.leerCodigo), ['MR032', 'MR032', 'MR032', '', '', '']);
@@ -58,3 +60,11 @@ assert.ok(!R.carnetPendiente({ ...p, estado: 'baja', carnetDe: '' }, aj));
 assert.equal(R.ajustesSeguros({ cupo: 0, edadMinima: 'x', logo1: 'javascript:1', torneo: 5 }).cupo, 20);
 assert.deepEqual(R.ajustesSeguros(null), R.AJUSTES);
 console.log('reglas: todas las pruebas pasaron');
+
+// La fecha se compara con lo leído en el DUI y con la edad escrita en la ficha
+const hoy = new Date(2026, 11, 29);
+assert.deepEqual(R.comprobarFecha('1985-06-14', { fechaDui: '1985-06-14', edadFicha: '41' }, hoy), []);
+assert.deepEqual(R.comprobarFecha('1985-06-14', { edadFicha: '39' }, hoy), []); // ficha llenada hace un par de años
+assert.match(R.comprobarFecha('1985-06-14', { fechaDui: '1995-06-14' }, hoy)[0], /DUI se leyó 14\/06\/1995/);
+assert.match(R.comprobarFecha('1985-06-14', { edadFicha: '31' }, hoy)[0], /dice 31 años, y con esa fecha tendría 41/);
+assert.deepEqual(R.comprobarFecha('', { edadFicha: '31' }, hoy), []);

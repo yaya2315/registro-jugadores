@@ -196,7 +196,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 }
 .fila:hover { border-color: var(--verde); }
 
-/* La foto del documento va sin fondo, sobre un gris piedra liso */
+/* Fondo de la silueta y de las fotos antiguas, que se guardaron sin fondo */
 .fila-foto, .ficha-foto, .retrato-marco.con-foto {
   background: var(--foto);
 }
@@ -206,7 +206,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
   display: grid; place-items: center;
 }
 .fila-foto { width: 78px; }
-.fila-foto img, .ficha-foto img { width: 100%; height: 100%; object-fit: cover; object-position: center bottom; display: block; }
+.fila-foto img, .ficha-foto img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
 
 .fila-info { min-width: 0; display: grid; gap: 2px; }
 .fila-equipo {
@@ -273,7 +273,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
   display: grid; place-items: center; color: var(--suave);
 }
 .retrato-marco.con-foto { border-style: solid; }
-.retrato-marco img { width: 100%; height: 100%; object-fit: cover; object-position: center bottom; display: block; }
+.retrato-marco img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
 .retrato-vacio { width: 55%; height: auto; opacity: .6; }
 .retrato-info { display: grid; gap: 6px; min-width: 0; }
 
@@ -475,11 +475,11 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .hi-vacio { text-align: center; color: #666; padding: 8mm !important; }
 .hi-suave { color: #666; font-size: 8pt; }
 .hi-foto-caja, .hi-retrato {
-  object-fit: cover; object-position: center bottom; border-radius: 1mm;
+  object-fit: cover; object-position: center top; border-radius: 1mm;
   background: #dfe2d8;
 }
 .hi-foto-caja { display: block; width: 10.5mm; height: 14mm; margin: 0 auto; overflow: hidden; color: #8f9688; }
-.hi-foto-caja > *, .hi-retrato > * { width: 100%; height: 100%; object-fit: cover; object-position: center bottom; display: block; }
+.hi-foto-caja > *, .hi-retrato > * { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
 .hi-pie { margin-top: 4mm; font-size: 9pt; color: #444; }
 
 .hi-ficha-cab { display: flex; gap: 6mm; align-items: center; margin-bottom: 5mm; }
@@ -749,3 +749,10 @@ button.pt-quien:focus-visible { outline: 3px solid var(--verde); outline-offset:
 
 /* Otras lecturas posibles de la letra a mano */
 .campo-otras { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 500; }
+
+/* Aviso de edad */
+#dlg-edad { border-top: 6px solid var(--error); }
+#dlg-edad h2 { color: var(--error); }
+.ed-texto { display: grid; gap: 8px; }
+.ed-texto p { margin: 0; }
+.ed-texto p:first-child { font-weight: 650; }

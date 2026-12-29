@@ -232,7 +232,7 @@ export async function dibujarCarnet(p, equipo, ajustes, marca) {
     const img = await cargarImagen(p.foto);
     const k = Math.max(F.w / img.naturalWidth, F.h / img.naturalHeight);
     const [w, h] = [img.naturalWidth * k, img.naturalHeight * k];
-    ctx.drawImage(img, F.x + (F.w - w) / 2, F.y + F.h - h, w, h);
+    ctx.drawImage(img, F.x + (F.w - w) / 2, F.y, w, h); // si sobra alto, se corta abajo y no el cabello
   } else {
     ctx.translate(F.x, F.y + F.h - (F.w * 4) / 3);
     ctx.scale(F.w / 300, F.w / 300);

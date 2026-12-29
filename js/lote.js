@@ -84,7 +84,7 @@ export function iniciarLote({ api, getUsuario, getJugadores, toast }) {
         const proc = await procesarFoto(archivo);
         const r = await leerDocumento(proc, 'ficha', 'frente');
         const derecha = r.giro ? girar(proc.colorCanvas, r.giro) : proc.colorCanvas;
-        const retrato = await extraerRostro(derecha, r.rostro);
+        const retrato = await extraerRostro(derecha, { rostro: r.rostro, grande: r.giro ? girar(proc.grande, r.giro) : proc.grande });
         if (mio !== turno) return;
         let leido = datosFicha(r.lectura);
         let d = buscarDueno(leido, getJugadores());

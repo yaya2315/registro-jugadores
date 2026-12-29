@@ -627,7 +627,7 @@
           <label class="campo"><span>Las fechas vienen como</span><select id="im-fechas"><option value="dma">Día, mes, año</option><option value="mda">Mes, día, año</option></select></label>
         </div>
         <label class="check"><input id="im-inscribir" type="checkbox" checked><span>Inscribir a cada jugador en su equipo</span></label>
-        <p class="ayuda">Si no cumple la edad o el equipo ya está lleno, se guarda sin equipo y su equipo anterior queda en las notas.</p>
+        <p class="ayuda">Quien no cumple la edad no se ingresa, salvo que sea representante. Si el equipo ya está lleno, el jugador se guarda sin equipo y su equipo anterior queda en las notas.</p>
       </section>
       <section id="im-paso3" class="bloque" aria-label="Resultado" hidden>
         <h3>3. Revisa y guarda</h3>
@@ -697,6 +697,18 @@
         <div class="cam-lado"><button id="cam-normal" type="button" class="btn cam-btn">Cámara normal</button></div>
       </div>
     </footer>
+  </dialog>
+
+  <!-- Aviso de edad: no cumple, o la fecha no cuadra con los documentos -->
+  <dialog id="dlg-edad" class="cuadro" aria-labelledby="ed-titulo">
+    <form method="dialog">
+      <h2 id="ed-titulo"></h2>
+      <div id="ed-texto" class="ed-texto"></div>
+      <div class="cuadro-pie">
+        <button id="ed-otro" class="btn secundario"></button>
+        <button value="corregir" class="btn primario" autofocus>Corregir la fecha</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- Aviso antes de perder lo escrito -->

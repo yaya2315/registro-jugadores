@@ -47,10 +47,12 @@ const r = armarJugadores([
   ['', 'No Cabe Soto', '00000000-0', '01-01-1980', 'Amigos', ''],
   ['', 'Don Rafa Gil', '', '', 'Amigos', 'Representante'],
 ], { mapa, jugadores: [{ id: 'a', codigo: 'QC002', dui: '' }], ajustes: ajustesSeguros({ cupo: 2 }) });
-assert.deepEqual(r.nuevos.map((p) => [p.codigo, p.equipo, p.estado]), [['QC003', 'Amigos', 'activo'], ['QC001', 'Amigos', 'activo'], ['JM001', '', ''], ['CS001', '', ''], ['RG001', 'Amigos', 'activo']]);
+assert.deepEqual(r.nuevos.map((p) => [p.codigo, p.equipo, p.estado]), [['QC003', 'Amigos', 'activo'], ['QC001', 'Amigos', 'activo'], ['CS001', '', ''], ['RG001', 'Amigos', 'activo']]);
 assert.equal(r.repetidos.length, 1);
 assert.equal(r.nuevos[2].notas, 'Equipo anterior: Amigos');
-assert.match(r.avisos[1].motivo, /ya tiene sus 2 jugadores/);
+assert.match(r.avisos[0].motivo, /ya tiene sus 2 jugadores/);
+assert.deepEqual(r.menores.map((m) => m.nombre), ['Muy Joven Mena']); // no cumple la edad: no se ingresa
+assert.match(r.menores[0].motivo, /cumple 33/);
 assert.equal(r.equipos.size, 1);
 assert.equal(new Set(r.nuevos.map((p) => p.codigo)).size, r.nuevos.length);
 // El número va por orden de registro, como MR001 y MR002 en la reunión; quien no trae DUI tampoco se repite

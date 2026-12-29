@@ -139,7 +139,7 @@ const creible = (tipo) => (x) => x.puntos > (tipo === 'lista' ? -7.5 : -5.5);
  * Lee los recortes de una ficha y va avisando lo que encuentra.
  * @param {{recortes: Record<string, string>}} ficha  lo que devuelve leerDocumento
  * @param {{jugadores: object[], equipos: string[], avisar: (dato: object, otras: Record<string, string[]>) => void, progreso: (texto: string, parte: number|null) => void, sigue: () => boolean}} o
- *   avisar: además de lo más probable recibe `otras`, lo que también podría decir · recibe { nombres, apellidos }, { fechaNacimiento }, { dui } o { equipo } · sigue: false para dejar de leer
+ *   avisar: además de lo más probable recibe `otras`, lo que también podría decir · recibe { nombres, apellidos }, { fechaNacimiento }, { dui }, { edadEscrita } o { equipo } · sigue: false para dejar de leer
  */
 export async function leerManuscrito({ recortes }, { jugadores = [], equipos = [], avisar, progreso = () => {}, sigue = () => true }) {
   alBajar = (parte) => progreso('Descargando el lector de letra a mano (solo la primera vez)…', parte);
@@ -154,7 +154,7 @@ export async function leerManuscrito({ recortes }, { jugadores = [], equipos = [
     if (!pixeles.length) continue;
     const listas = k === 'nombre' ? [palabrasConBono(NOMBRES, jugadores.map((p) => p.nombres), NOMBRES_MUJER), palabrasConBono(APELLIDOS, jugadores.map((p) => p.apellidos))] : k === 'equipo' ? [equipos.map((e) => [e, 0])] : null;
     let r = (await pedir(k === 'equipo' ? 'lista' : k, { pixeles, listas })).filter(creible(k === 'equipo' ? 'lista' : k));
-    if (k === 'edad') { edades = r; continue; }
+    if (k === 'edad') { edades = r; if (r[0]?.p > 0.5) avisar({ edadEscrita: r[0].texto }, {}); continue; }
     if (k === 'fecha') r = fechaConEdad(r, edades);
     const mejor = r[0];
     if (!mejor || !sigue()) continue;

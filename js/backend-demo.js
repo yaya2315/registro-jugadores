@@ -20,7 +20,7 @@ const hace = (dias) => new Date(Date.now() - dias * 86400000);
 
 const SEMILLA = [
   { nombres: 'Juan Carlos', apellidos: 'Pérez Martínez', codigo: 'PM001', inscripcion: '2101', fechaNacimiento: '1985-06-14', equipo: 'Águilas FC', estado: 'activo', dui: '12345678-4', carnet: 'FB-00123', telefono: '7777-1234', notas: '', foto: retratoSvg('#3b2417', '#e0ac82'), creadoEn: hace(1), inscritoEn: hace(1) },
-  { nombres: 'Luis Alberto', apellidos: 'Ramos', codigo: 'RX001', fechaNacimiento: '1979-11-03', equipo: 'Halcones', estado: 'activo', dui: '05482135-1', telefono: '', notas: '', foto: retratoSvg('#1c1512', '#c68a62'), creadoEn: hace(2), inscritoEn: hace(12) },
+  { nombres: 'Luis Alberto', apellidos: 'Ramos', codigo: 'LR001', fechaNacimiento: '1979-11-03', equipo: 'Halcones', estado: 'activo', dui: '05482135-1', telefono: '', notas: '', foto: retratoSvg('#1c1512', '#c68a62'), creadoEn: hace(2), inscritoEn: hace(12) },
   { nombres: 'Mario José', apellidos: 'López García', codigo: 'LG001', fechaNacimiento: '', equipo: 'Águilas FC', estado: 'activo', dui: '01234567-8', telefono: '7000-9876', notas: '', foto: '', creadoEn: hace(5), inscritoEn: hace(5) },
   { nombres: 'Óscar Iván', apellidos: 'De León Cruz', codigo: 'LC001', fechaNacimiento: '1982-02-09', equipo: 'Halcones', estado: 'baja', dui: '22222222-2', telefono: '', notas: '', foto: retratoSvg('#1c1512', '#d9a27c'), creadoEn: hace(30), bajaEn: hace(3) },
   { nombres: 'Pedro Antonio', apellidos: 'Guzmán Rivas', codigo: 'GR001', fechaNacimiento: '1990-08-21', equipo: '', estado: '', dui: '33333333-3', telefono: '', notas: '', foto: retratoSvg('#3b2417', '#b87d56'), creadoEn: hace(40) },

@@ -2,7 +2,7 @@
 // Es lógica pura (sin pantalla), para poder probarla en Node.
 
 import { claveDocumento, formatearDUI, normalizar, validarDUI } from './parser.js';
-import { armarCodigo, claveEquipo, leerCodigo, motivoNoEntra, prefijoCodigo, siguienteNumero } from './reglas.js';
+import { armarCodigo, claveEquipo, leerCodigo, motivoEdad, motivoNoEntra, prefijoCodigo, siguienteNumero } from './reglas.js';
 
 /* ---------- Archivos ---------- */
 
@@ -169,7 +169,7 @@ export function leerDui(texto) {
 /**
  * Filas -> jugadores listos para guardar.
  * @param {{mapa: Record<string, number>, jugadores: object[], ajustes: object, orden?: string, fechas?: string, inscribir?: boolean}} o
- * @returns {{nuevos: object[], repetidos: {nombre: string, motivo: string}[], avisos: {nombre: string, motivo: string}[], equipos: Map<string, {nombre: string, numero: string}>}}
+ * @returns {{nuevos: object[], repetidos: {nombre: string, motivo: string}[], menores: {nombre: string, motivo: string}[], avisos: {nombre: string, motivo: string}[], equipos: Map<string, {nombre: string, numero: string}>}}
  */
 export function armarJugadores(filas, { mapa, jugadores, ajustes, orden = 'nombres', fechas = 'dma', inscribir = true }) {
   const vistos = new Set(jugadores.map((p) => claveDocumento('dui', p.dui)).filter(Boolean));
@@ -177,7 +177,7 @@ export function armarJugadores(filas, { mapa, jugadores, ajustes, orden = 'nombr
   const personas = new Map(jugadores.flatMap((p) => [p.fechaNacimiento, p.inscripcion].filter(Boolean).map((x) => [`${normalizar(`${p.nombres} ${p.apellidos}`.trim())}|${x}`, claveDocumento('dui', p.dui)]))); // seña -> DUI
   const siguiente = {};
   const conocidos = [...jugadores]; // para contar el cupo mientras se van sumando
-  const salida = { nuevos: [], repetidos: [], avisos: [], equipos: new Map() };
+  const salida = { nuevos: [], repetidos: [], menores: [], avisos: [], equipos: new Map() };
   const nuevoCodigo = (p) => {
     const pre = prefijoCodigo(p);
     siguiente[pre] ??= siguienteNumero(jugadores, pre);
@@ -211,6 +211,8 @@ export function armarJugadores(filas, { mapa, jugadores, ajustes, orden = 'nombr
       funcion: /REPRES|DIRECT|TECNIC|DELEG/.test(normalizar(v('tipo'))) ? 'representante' : 'jugador',
       telefono: v('telefono'), posicion: '', camiseta: '', notas: '', fotoV: '', equipo: '', estado: '',
     };
+    const sinEdad = p.fechaNacimiento ? motivoEdad(p, ajustes) : '';
+    if (sinEdad) { salida.menores.push({ nombre, motivo: sinEdad }); continue; }
     p.codigo = codigo || nuevoCodigo(p);
     const equipo = v('equipo').replace(/\s+/g, ' ').slice(0, 60);
     const problemas = [];
