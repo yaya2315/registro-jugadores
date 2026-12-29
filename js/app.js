@@ -757,7 +757,8 @@ async function iniciar() {
     campos.equipo.disabled = !!ligado;
     $('#f-equipo-nuevo').hidden = !!ligado;
     if (ligado) campos.equipo.value = opcionEquipo(quien.equipo);
-    const p = { funcion: campos.funcion.value, fechaNacimiento: campos.fechaNacimiento.value };
+    const p = { funcion: funcionDelForm(), fechaNacimiento: campos.fechaNacimiento.value };
+    for (const k of ['posicion', 'camiseta']) campos[k].closest('.campo').hidden = !esJugador(p); // un representante no juega
     const falta = motivoEdad(p, ajustes());
     const ayuda = $('#edad-ayuda');
     const e = edad(p.fechaNacimiento);
@@ -781,7 +782,9 @@ async function iniciar() {
   let edadAvisada = ''; // para no repetir el mismo aviso; al guardar sale siempre
   let fechaRevisada = ''; // la persona dijo que ya comparó esa fecha con el documento
 
-  const personaDelForm = () => ({ funcion: campos.funcion.value, fechaNacimiento: campos.fechaNacimiento.value || existente?.fechaNacimiento || '' });
+  /** Si ya está registrado y aquí no se ha elegido otra cosa, sigue siendo lo que era. */
+  const funcionDelForm = () => (existente?.funcion && !tocados.has('funcion') && !origen.funcion ? existente.funcion : campos.funcion.value);
+  const personaDelForm = () => ({ funcion: funcionDelForm(), fechaNacimiento: campos.fechaNacimiento.value || existente?.fechaNacimiento || '' });
 
   /** Fecha y edad que se leyeron en los documentos de este formulario. */
   function leidoEnDocumentos() {
@@ -1595,7 +1598,8 @@ async function iniciar() {
     const quien = editando ?? existente;
     if (!quien && !datos.fechaNacimiento && motivoEdad(datos, ajustes())) return errorForm(`Escribe la fecha de nacimiento: sin ella no se puede comprobar que tenga ${ajustes().edadMinima} años.`);
     if (!(await revisarEdad(true))) return;
-    datos.funcion = campos.funcion.value; // pudo cambiar en el aviso
+    datos.funcion = funcionDelForm(); // pudo cambiar en el aviso
+    if (!esJugador(datos)) datos.posicion = datos.camiseta = '';
     if (datos.equipo && (!quien || estadoDe(quien) === 'libre')) {
       const no = impedimento();
       if (no) return errorForm(`No se puede inscribir en ${datos.equipo}. ${no}. Para guardarlo en la base sin inscribirlo, elige «Sin equipo».`);
