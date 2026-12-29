@@ -221,13 +221,6 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .fila-meta { font-size: .84rem; color: var(--suave); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 .fila-docs { display: grid; gap: 6px; justify-items: end; }
-.doc-chip {
-  font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
-  white-space: nowrap;
-}
-.doc-chip.ok { color: var(--verde); }
-.doc-chip.falta { color: var(--suave); }
-
 .vacio { text-align: center; color: var(--suave); padding: 48px 16px; display: grid; justify-items: center; gap: 12px; }
 .vacio svg { width: 64px; height: 64px; color: var(--verde); opacity: .5; }
 .vacio p { margin: 0; max-width: 32ch; }
@@ -285,7 +278,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .retrato-info { display: grid; gap: 6px; min-width: 0; }
 
 /* Tipo de documento */
-.segmentado { border: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--fondo); border-radius: var(--radio); padding: 4px; }
+.segmentado { border: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--fondo); border-radius: var(--radio); padding: 4px; }
 .segmentado label { position: relative; }
 .segmentado input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
 .segmentado span { display: block; text-align: center; padding: 10px; border-radius: var(--radio); font-weight: 650; color: var(--suave); }
@@ -439,8 +432,8 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 
 @media print {
   /* La planilla tiene muchas columnas: va en hoja horizontal. La ficha, vertical. */
-  @page { size: A4; margin: 12mm; }
-  @page planilla { size: A4 landscape; margin: 10mm; }
+  @page { size: letter; margin: 12mm; }
+  @page planilla { size: letter landscape; margin: 10mm; }
   .hi-planilla { page: planilla; }
   html, body { background: #fff !important; color: #000 !important; min-height: 0; }
   body > *:not(#hoja-impresion) { display: none !important; }
@@ -461,22 +454,31 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .hi-tabla td { padding: 1.5mm 2mm; height: 13mm; border: .25mm solid #a5aa9b; vertical-align: middle; }
 .hi-tabla thead { display: table-header-group; }
 .hi-tabla tr { break-inside: avoid; page-break-inside: avoid; }
-.hi-tabla .hi-jugador { min-width: 40mm; }
+.hi-tabla .hi-jugador { min-width: 46mm; }
 .hi-tabla .hi-equipo { min-width: 26mm; }
-.hi-tabla .hi-n { width: 9mm; text-align: center; }
-.hi-tabla .hi-cam { width: 11mm; text-align: center; }
-.hi-tabla .hi-doc { width: 26mm; white-space: nowrap; }
-.hi-tabla .hi-pos { width: 22mm; }
-.hi-tabla .hi-nac { width: 24mm; white-space: nowrap; }
-.hi-tabla .hi-firma { width: 34mm; }
-.hi-tabla .hi-foto { width: 15mm; padding: 1mm; text-align: center; }
+.hi-tabla .hi-n { width: 8mm; text-align: center; }
+.hi-tabla .hi-codigo { width: 16mm; white-space: nowrap; font-weight: 700; }
+.hi-tabla .hi-doc { width: 25mm; white-space: nowrap; }
+.hi-tabla .hi-nac { width: 23mm; white-space: nowrap; }
+.hi-tabla .hi-insc { width: 17mm; }
+.hi-tabla .hi-tel { width: 24mm; }
+.hi-tabla .hi-firma { width: 62mm; }
+.hi-tabla .hi-foto { width: 14mm; padding: .7mm; text-align: center; }
+.hi-planilla td { height: 15.5mm; }
+.hi-acta td { height: 8mm; }
+.hi-acta section { margin-bottom: 6mm; }
+.hi-acta h2 { margin: 0 0 2mm; font-size: 13pt; break-after: avoid; }
+.hi-firmas { display: flex; gap: 10mm; margin-top: 12mm; break-inside: avoid; }
+.hi-firmas > div { flex: 1; }
+.hi-firmas p { margin: 0; min-height: 6mm; padding-bottom: 1mm; border-bottom: .3mm solid #555; }
+.hi-firmas span { font-size: 8.5pt; color: #555; }
 .hi-vacio { text-align: center; color: #666; padding: 8mm !important; }
 .hi-suave { color: #666; font-size: 8pt; }
 .hi-foto-caja, .hi-retrato {
   object-fit: cover; object-position: center bottom; border-radius: 1mm;
   background: #dfe2d8;
 }
-.hi-foto-caja { display: block; width: 12mm; height: 16mm; margin: 0 auto; overflow: hidden; color: #8f9688; }
+.hi-foto-caja { display: block; width: 10.5mm; height: 14mm; margin: 0 auto; overflow: hidden; color: #8f9688; }
 .hi-foto-caja > *, .hi-retrato > * { width: 100%; height: 100%; object-fit: cover; object-position: center bottom; display: block; }
 .hi-pie { margin-top: 4mm; font-size: 9pt; color: #444; }
 
@@ -536,7 +538,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .silueta { display: block; width: 100%; height: 100%; color: #8f9688; }
 .equipo-colores { display: grid; grid-template-columns: 2fr 1fr; height: 56px; border: 1px solid var(--borde); }
 
-.hero-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.hero-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .hero .hero-fila h1 { margin-bottom: 0; }
 .hero-btn { min-height: 40px; padding: 8px 14px; font-size: .9rem; background: rgba(0, 0, 0, .28); border-color: rgba(255, 255, 255, .35); color: #fff; }
 .hero-btn:hover { background: rgba(0, 0, 0, .42); }
@@ -555,7 +557,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .eq-colores input { padding: 6px; height: 46px; cursor: pointer; }
 
 /* ---------- Letra de afiche ---------- */
-h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, .ficha-apellidos, .doc-chip, .etiqueta, .sello,
+h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, .ficha-apellidos, .codigo, .estado, .etiqueta, .sello,
 .doc-card-t, .segmentado span, .equipo-info strong, .ca-equipo strong { font-family: var(--titulares); }
 .btn, .chip, .fab { font-weight: 600; font-size: 1.08rem; letter-spacing: .015em; }
 .btn.peq { font-size: 1rem; }
@@ -568,7 +570,6 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .fila-equipo { font-size: .95rem; font-weight: 600; letter-spacing: .03em; }
 .fila-apellidos { font-size: 1.5rem; font-weight: 700; line-height: 1; }
 .ficha-apellidos { font-size: 2.1rem; font-weight: 800; line-height: .95; }
-.doc-chip { font-size: .88rem; font-weight: 600; letter-spacing: .02em; }
 .doc-card-t { font-size: .95rem; font-weight: 600; letter-spacing: .03em; }
 .etiqueta, .sello { font-size: .98rem; font-weight: 600; }
 .segmentado span { font-size: 1.08rem; font-weight: 600; }
@@ -673,3 +674,67 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
   .cam-botones { grid-template-columns: 1fr; justify-items: center; }
   .cam-lado, .cam-lado:last-child { justify-content: center; }
 }
+
+/* ---------- Código y estado del jugador ---------- */
+.codigo { font-size: 1.05rem; font-weight: 700; letter-spacing: .03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.estado { font-size: .95rem; font-weight: 600; white-space: nowrap; color: var(--suave); }
+.estado.activo { color: var(--ok); }
+.estado.baja { color: var(--error); }
+.fila-avisos { font-size: .84rem; color: var(--aviso); overflow-wrap: anywhere; }
+.ficha-codigo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 6px; }
+.ficha-codigo .codigo { font-size: 1.4rem; }
+.aviso.revisar { background: color-mix(in srgb, var(--aviso) 14%, var(--superficie)); color: var(--texto); }
+.aviso.revisar ul { margin: 4px 0 0; padding-left: 18px; }
+.aviso.con-boton { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+
+/* ---------- Formulario: ficha, recortes y nota de la foto ---------- */
+.fotos.una { grid-template-columns: minmax(0, 1fr); }
+.fotos.una .foto-acciones { flex-direction: row; }
+.recorte { display: block; width: 100%; max-height: 84px; object-fit: contain; object-position: left center; background: #fff; border: 1px solid var(--borde); border-radius: var(--radio); }
+.ret-nota { display: grid; gap: 4px; justify-items: start; }
+.ret-nota p { margin: 0; color: var(--aviso); font-size: .9rem; font-weight: 600; }
+
+/* ---------- Plantilla de un equipo ---------- */
+.pt-resumen { display: grid; gap: 4px; }
+.pt-cupo { margin: 0; font-family: var(--titulares); font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+.pt-cupo.lleno { color: var(--aviso); }
+.pt-lista { list-style: none; margin: 0; padding: 0; display: grid; }
+.pt-lista:not(:empty) { border-top: 1px solid var(--borde); }
+.pt-lista > li:not(.pt-fila) { padding: 12px 0; border-bottom: 1px solid var(--borde); }
+.pt-fila { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--borde); }
+.pt-quien { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+div.pt-quien { grid-template-columns: minmax(0, 1fr); }
+button.pt-quien { cursor: pointer; }
+button.pt-quien:focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; }
+.pt-quien .fila-foto { width: 48px; }
+.pt-quien > div:last-child { display: grid; gap: 1px; min-width: 0; }
+.pt-quien strong { overflow-wrap: anywhere; line-height: 1.2; }
+.pt-meta { color: var(--suave); font-size: .88rem; overflow-wrap: anywhere; }
+.pt-nota { color: var(--aviso); font-size: .88rem; font-weight: 600; overflow-wrap: anywhere; }
+.pt-fila.baja .codigo { color: var(--error); }
+.pt-fila.sale strong { text-decoration: line-through; }
+.pt-pie { flex-wrap: wrap; }
+@media (min-width: 560px) { .pt-fila:not(.lo-fila) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
+
+/* ---------- Fichas en lote ---------- */
+.lo-fila { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: start; }
+.lo-fotos { display: grid; gap: 8px; }
+.lo-fotos .fila-foto { width: 96px; }
+.lo-ficha { width: 96px; border: 1px solid var(--borde); border-radius: var(--radio); }
+.lo-datos { display: grid; gap: 6px; min-width: 0; }
+.lo-datos strong { overflow-wrap: anywhere; }
+
+/* ---------- Ajustes del torneo ---------- */
+.to-imagenes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; }
+.to-imagen { display: grid; gap: 8px; align-content: start; }
+.to-marco { height: 96px; display: grid; place-items: center; padding: 8px; background: #fff; color: #565d4e; border: 1px solid var(--borde); border-radius: var(--radio); font-size: .9rem; }
+.to-marco img { max-width: 100%; max-height: 78px; object-fit: contain; }
+
+/* ---------- Importar ---------- */
+.im-tabla { overflow-x: auto; border: 1px solid var(--borde); border-radius: var(--radio); }
+.im-tabla table { border-collapse: collapse; font-size: .88rem; }
+.im-tabla :is(th, td) { padding: 8px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--borde); }
+.im-tabla tr:last-child td { border-bottom: 0; }
+.im-tabla:has(table:empty) { display: none; }
+#im-detalles summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--verde); }
+#im-detalles ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: .92rem; overflow-wrap: anywhere; }

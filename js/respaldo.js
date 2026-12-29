@@ -7,10 +7,11 @@
 //   fotos/<Apellidos_Nombres_id>/cara.webp, dui_frente.jpg, dui_reverso.jpg, carnet_frente.jpg, ...
 
 import { crearZip } from './zip.js';
-import { CLAVES, edad, fechaLegible, fechaHora, leerFotosDe } from './util.js';
+import { CLAVES, edad, enParalelo, fechaLegible, fechaHora, leerFotosDe } from './util.js';
+import { ESTADOS, estadoDe } from './reglas.js';
 import { normalizar } from './parser.js';
 
-const COLUMNAS = ['Nombres', 'Apellidos', 'DUI', 'Carnet', 'Fecha de nacimiento', 'Edad', 'Equipo', 'Posición', 'Camiseta', 'Teléfono', 'Notas', 'Registrado'];
+const COLUMNAS = ['Código', 'Nombres', 'Apellidos', 'DUI', 'N.º de inscripción', 'Carnet', 'Fecha de nacimiento', 'Edad', 'Equipo', 'Estado', 'Tipo', 'Posición', 'Camiseta', 'Teléfono', 'Notas', 'Registrado'];
 
 /** CSV con BOM para que Excel respete las tildes. Neutraliza celdas que Excel leería como fórmulas. */
 export function construirCsv(jugadores) {
@@ -20,8 +21,8 @@ export function construirCsv(jugadores) {
     return `"${s.replace(/"/g, '""')}"`;
   };
   const filas = jugadores.map((p) => [
-    p.nombres, p.apellidos, p.dui, p.carnet, fechaLegible(p.fechaNacimiento), edad(p.fechaNacimiento) ?? '',
-    p.equipo, p.posicion, p.camiseta, p.telefono, p.notas, fechaHora(p.creadoEn),
+    p.codigo, p.nombres, p.apellidos, p.dui, p.inscripcion, p.carnet, fechaLegible(p.fechaNacimiento), edad(p.fechaNacimiento) ?? '',
+    p.equipo, ESTADOS[estadoDe(p)], p.funcion === 'representante' ? 'Representante' : 'Jugador', p.posicion, p.camiseta, p.telefono, p.notas, fechaHora(p.creadoEn),
   ]);
   return '﻿' + [COLUMNAS, ...filas].map((f) => f.map(celda).join(',')).join('\r\n');
 }
@@ -60,18 +61,6 @@ export function dataUrlABytes(url) {
 const limpio = (s) =>
   normalizar(s).replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase().replace(/(^|_)(\w)/g, (_, a, b) => a + b.toUpperCase());
 
-/** Ejecuta `tarea` sobre cada elemento con un máximo de `n` a la vez. */
-async function enParalelo(lista, n, tarea) {
-  let siguiente = 0;
-  const trabajadores = Array.from({ length: Math.min(n, lista.length) }, async () => {
-    while (siguiente < lista.length) {
-      const i = siguiente++;
-      await tarea(lista[i], i);
-    }
-  });
-  await Promise.all(trabajadores);
-}
-
 /**
  * Arma el respaldo completo. Lee las fotos de cada jugador desde la base de datos.
  * @param {object[]} jugadores
@@ -80,7 +69,7 @@ async function enParalelo(lista, n, tarea) {
  * @param {(hecho: number, total: number) => void} [progreso]
  * @returns {Promise<{blob: Blob, nombre: string, resumen: {jugadores: number, fotos: number, sinFotos: number}}>}
  */
-export async function generarRespaldo(jugadores, api, usuarios = [], progreso = () => {}, equipos = []) {
+export async function generarRespaldo(jugadores, api, usuarios = [], progreso = () => {}, equipos = [], retratoDe = async (p) => p.foto, ajustes = {}) {
   const ahora = new Date();
   const dia = ahora.toISOString().slice(0, 10);
   const carpetas = new Set();
@@ -105,8 +94,9 @@ export async function generarRespaldo(jugadores, api, usuarios = [], progreso = 
       fotosTotal++;
     };
 
-    if (p.foto) guardar('cara', p.foto);
     try {
+      const cara = await retratoDe(p);
+      if (cara) guardar('cara', cara);
       const { fotos } = await leerFotosDe(api, p);
       for (const clave of CLAVES) if (fotos[clave]) guardar(clave, fotos[clave]);
     } catch (e) {
@@ -130,7 +120,8 @@ export async function generarRespaldo(jugadores, api, usuarios = [], progreso = 
       generado: ahora.toISOString(),
       totalJugadores: jugadores.length,
       jugadores: registros,
-      equipos: equipos.map(({ nombre, color1, color2 }) => ({ nombre, color1, color2 })),
+      equipos: equipos.map(({ nombre, color1, color2, numero, representante, telefono }) => ({ nombre, color1, color2, numero, representante, telefono })),
+      ajustes,
       usuarios: usuarios.map((u) => ({ correo: u.email, nombre: u.nombre ?? '', administrador: !!u.admin })),
     },
     null,
@@ -148,7 +139,7 @@ export async function generarRespaldo(jugadores, api, usuarios = [], progreso = 
     '  respaldo.json   Todos los datos de cada jugador y la lista de usuarios autorizados.',
     '                  Cada jugador indica en "archivos" la ruta de sus fotos.',
     '  fotos/          Una carpeta por jugador con su cara (cara.webp o cara.png) y las fotos',
-    '                  de sus documentos (dui_frente, dui_reverso, carnet_frente, carnet_reverso).',
+    '                  de sus documentos (ficha_frente, dui_frente, dui_reverso, carnet_frente, carnet_reverso).',
     '',
     'Estos archivos contienen datos personales (DUI y fotos). Guárdalos en un lugar seguro',
     'y no los compartas con personas que no deban verlos.',

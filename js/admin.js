@@ -3,12 +3,12 @@
 // Importante: esta pantalla solo es comodidad. Quien puede cambiar la lista de usuarios lo decide
 // firestore.rules en el servidor; un usuario normal no podría hacerlo aunque abriera la pantalla.
 
-import { $, el } from './util.js';
+import { $, compartir, el } from './util.js';
 import { generarRespaldo, descargar } from './respaldo.js';
 
 const CORREO_VALIDO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, toast }) {
+export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, getAjustes, retratos, toast }) {
   const dlg = $('#dlg-admin');
   const form = $('#form-usuario');
   const btnRespaldo = $('#btn-respaldo');
@@ -50,18 +50,7 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, toast 
   }
 
   /** Comparte por WhatsApp, correo, etc. (o copia) cómo entrar por primera vez. */
-  async function invitar(email) {
-    const text = `Ya tienes acceso al Registro de jugadores.\n1. Entra a ${location.origin}${location.pathname}\n2. Escribe tu correo: ${email}\n3. Toca «Crear mi contraseña» y sigue el enlace que te llega al correo.`;
-    try {
-      if (navigator.share) await navigator.share({ text });
-      else {
-        await navigator.clipboard.writeText(text);
-        toast('Invitación copiada. Pégala en un mensaje.');
-      }
-    } catch (e) {
-      if (e.name !== 'AbortError') toast('No se pudo compartir la invitación.', true);
-    }
-  }
+  const invitar = (email) => compartir(`Ya tienes acceso al Registro de jugadores.\n1. Entra a ${location.origin}${location.pathname}\n2. Escribe tu correo: ${email}\n3. Toca «Crear mi contraseña» y sigue el enlace que te llega al correo.`, toast, 'Invitación copiada. Pégala en un mensaje.');
 
   function fila(u) {
     const yo = getUsuario().email.toLowerCase() === u.email;
@@ -137,7 +126,7 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, toast 
     try {
       const { blob, nombre, resumen } = await generarRespaldo(jugadores, api, usuarios, (hecho, total) => {
         estado.textContent = `Preparando el respaldo… ${hecho} de ${total} jugadores`;
-      }, getEquipos());
+      }, getEquipos(), retratos.de, getAjustes());
       descargar(blob, nombre);
       const mb = (blob.size / 1048576).toFixed(1);
       estado.textContent = `Listo: ${resumen.jugadores} jugadores y ${resumen.fotos} fotos (${mb} MB). Revisa tu carpeta de descargas.`;

@@ -8,6 +8,7 @@
 // Medidas "en caras": 1 = el ancho del cuadro de la cara, con el origen en su centro.
 
 import { duiCreible, fechasExactas, lineasDe, numerosDUI } from './parser.js';
+import { etiquetasFicha, zonasFicha } from './ficha.js';
 import { reconocer } from './ocr.js';
 import { buscarRostro } from './rostro.js';
 
@@ -71,14 +72,14 @@ function integral(v, w, h) {
 /**
  * Deja texto oscuro sobre fondo blanco parejo: quita sombras, reflejos suaves y el diseño de color.
  * canal 'max': el más claro de rojo, verde y azul. El texto es negro en los tres; el dibujo azul y el
- * holograma no, así que casi desaparecen.
+ * holograma no, así que casi desaparecen. 'rojo' resalta la tinta azul.
  */
 function limpiar(canvas, { canal = 'max', binario = false, radio = 40 } = {}) {
   const w = canvas.width, h = canvas.height;
   const { data } = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h);
   const v = new Float32Array(w * h);
   for (let i = 0, j = 0; i < v.length; i++, j += 4) {
-    v[i] = canal === 'max' ? Math.max(data[j], data[j + 1], data[j + 2]) : 0.3 * data[j] + 0.59 * data[j + 1] + 0.11 * data[j + 2];
+    v[i] = canal === 'max' ? Math.max(data[j], data[j + 1], data[j + 2]) : canal === 'rojo' ? data[j] : 0.3 * data[j] + 0.59 * data[j + 1] + 0.11 * data[j + 2];
   }
   const media = integral(v, w, h);
   const r = new Float32Array(v.length);
@@ -274,9 +275,94 @@ async function leerCompleto(foto, conCara, avisar) {
   return { pasadas, numeros, fechas: [], giro: doc.giro };
 }
 
+/** Deja en negro solo la tinta roja y todo lo demás en blanco. */
+function soloTinta(canvas) {
+  const margen = 20;
+  const c = lienzo(canvas.width + 2 * margen, canvas.height + 2 * margen);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(canvas, margen, margen);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  const v = new Float32Array(d.length / 4);
+  for (let i = 0, j = 0; i < v.length; i++, j += 4) v[i] = Math.max(0, d[j] - Math.max(d[j + 1], d[j + 2]));
+  const fuerte = Math.max(12, Float32Array.from(v).sort()[Math.floor(v.length * 0.99)]);
+  for (let i = 0, j = 0; i < v.length; i++, j += 4) d[j] = d[j + 1] = d[j + 2] = 255 * (1 - Math.min(1, Math.max(0, (v[i] / fuerte - 0.25) / 0.5)));
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/* ---------- Ficha de inscripción ---------- */
+
+// La ficha se llena a mano y ningún lector gratuito entiende bien la letra de cada quien. Lo impreso sí se lee:
+// con las etiquetas se ubica cada casilla. De ahí se sacan el número de inscripción (impreso en rojo), los
+// dígitos del DUI (que se comprueban con su verificador) y la fecha; y se guarda un recorte de cada casilla
+// para mostrarlo junto al campo donde se escribe.
+
+const recorteJpeg = (c, ancho = 700) => {
+  const e = Math.min(1, ancho / c.width);
+  const s = lienzo(c.width * e, c.height * e);
+  const ctx = s.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(c, 0, 0, s.width, s.height);
+  return s.toDataURL('image/jpeg', 0.7);
+};
+
+async function leerFicha(foto, avisar) {
+  const e = Math.min(1, 2300 / Math.max(foto.width, foto.height));
+  const marco = { cx: foto.width / 2, cy: foto.height / 2, lado: 1 / e, angulo: 0 };
+  const todo = { x: (-foto.width * e) / 2, y: (-foto.height * e) / 2, w: foto.width * e, h: foto.height * e };
+  marco.angulo = inclinacionTexto(limpiar(recortar(foto, marco, todo, 1), { radio: 45 }));
+  const base = recortar(foto, marco, todo, 1);
+  const etiquetas = {};
+  for (const [canal, modo] of [['luz', '11'], ['max', '11'], ['luz', '3']]) {
+    const { lineas } = await reconocer(limpiar(base, { canal, radio: 45 }), { modo });
+    for (const [k, v] of Object.entries(etiquetasFicha(lineas))) etiquetas[k] ??= v;
+    avisar('texto', 0.4);
+    if (etiquetas.dui && etiquetas.fecha && etiquetas.nombre && etiquetas.equipo) break;
+  }
+  const px = Math.min(3, 1 / e); // la zona se amplía con el detalle de la foto original
+  const zona = (z) => recortar(foto, marco, { x: todo.x + z.x, y: todo.y + z.y, w: z.w, h: z.h }, px);
+  const zonas = zonasFicha(etiquetas, base.width);
+  const recortes = {};
+  for (const k of ['equipo', 'nombre', 'fecha', 'dui', 'inscripcion']) if (zonas[k]) recortes[k] = recorteJpeg(zona(zonas[k]));
+
+  avisar('numeros', 0.6);
+  const leer = async (z, intentos, letras) => {
+    const textos = [];
+    for (const [canal, modo, binario] of intentos) {
+      const c = zona(z);
+      const lista = canal === 'tinta' ? soloTinta(c) : limpiar(c, { canal, binario, radio: Math.round(c.height * 0.45) });
+      textos.push((await reconocer(lista, { modo, letras })).texto.trim());
+    }
+    return textos;
+  };
+  const A_MANO = [['rojo', '7'], ['luz', '7'], ['rojo', '7', true], ['rojo', '6']];
+  const lectura = { ficha: true, pasadas: [], recortes, dui: [], fecha: [], inscripcion: [], funcion: '' };
+  if (zonas.dui) lectura.dui = await leer(zonas.dui, A_MANO, '0123456789-/');
+  avisar('numeros', 0.75);
+  if (zonas.fecha) lectura.fecha = await leer(zonas.fecha, A_MANO, '0123456789-/.');
+  avisar('numeros', 0.9);
+  if (zonas.inscripcion) lectura.inscripcion = await leer(zonas.inscripcion, [['tinta', '7'], ['tinta', '6'], ['tinta', '11']], '0123456789');
+  if (zonas.jugador) {
+    // Marca en "Jugador" o en "Representante": la casilla con más tinta
+    const tinta = (z) => {
+      const c = limpiar(zona(z), { canal: 'rojo', binario: true, radio: 60 });
+      const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) n += data[i] < 128;
+      return n / (c.width * c.height);
+    };
+    const [j, r] = [tinta(zonas.jugador), tinta(zonas.representante)];
+    if (Math.max(j, r) > 0.03 && Math.max(j, r) > 2 * Math.min(j, r)) lectura.funcion = r > j ? 'representante' : 'jugador';
+  }
+  return lectura;
+}
+
 /**
  * @param {{colorCanvas: HTMLCanvasElement, grande: HTMLCanvasElement}} foto  salida de procesarFoto
- * @param {'dui'|'carnet'} doc
+ * @param {'ficha'|'dui'|'carnet'} doc
  * @param {'frente'|'reverso'} lado
  * @param {(fase: 'texto'|'numeros', progreso: number|null) => void} avisar
  * @returns {Promise<{lectura: object, giro: number, rostro: object|null}>}
@@ -294,6 +380,7 @@ export async function leerDocumento({ colorCanvas, grande }, doc, lado, avisar =
     }
   }
   const foto = girar(grande, giro);
+  if (doc === 'ficha') return { lectura: { v: 2, ...(await leerFicha(foto, avisar)) }, giro, rostro };
   let r;
   if (rostro && doc === 'dui') {
     // `rostro` viene en fracciones de la foto

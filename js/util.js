@@ -1,6 +1,6 @@
 // Utilidades compartidas por la app, la impresión, el respaldo y la administración.
 
-import { normalizar } from './parser.js';
+import { claveEquipo } from './reglas.js';
 
 export const $ = (sel, raiz = document) => raiz.querySelector(sel);
 export const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
@@ -34,9 +34,12 @@ export function silueta() {
 }
 export const SILUETA = 'M150 84a74 84 0 1 1 0 168a74 84 0 1 1 0-168ZM14 400C14 316 70 280 150 280S286 316 286 400Z';
 
-export const DOCS = { dui: 'DUI', carnet: 'Carnet' };
+export const DOCS = { ficha: 'Ficha', dui: 'DUI', carnet: 'Carnet' };
 export const LADOS = ['frente', 'reverso'];
-export const CLAVES = Object.keys(DOCS).flatMap((d) => LADOS.map((l) => `${d}_${l}`));
+/** Lados que se fotografían de cada documento: la ficha de inscripción es una sola hoja. */
+export const ladosDe = (doc) => (doc === 'ficha' ? ['frente'] : LADOS);
+export const CLAVES = Object.keys(DOCS).flatMap((d) => ladosDe(d).map((l) => `${d}_${l}`));
+export const tituloFoto = (clave) => { const [d, l] = clave.split('_'); return ladosDe(d).length > 1 ? `${DOCS[d]} · ${l}` : DOCS[d]; };
 
 export const fechaLegible = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 
@@ -50,7 +53,7 @@ export function edad(iso) {
 }
 
 export const nombreCompleto = (p) => [p.nombres, p.apellidos].filter(Boolean).join(' ');
-export const claveEquipo = (e) => normalizar(String(e || '').trim());
+export { claveEquipo };
 
 /** ¿Dos registros tienen los mismos datos? (las fechas se comparan por su valor) */
 export function iguales(a, b) {
@@ -85,3 +88,31 @@ export async function leerFotosDe(api, p) {
   }
   return { fotos, deAntiguas };
 }
+
+/** Ejecuta `tarea` sobre cada elemento con un máximo de `n` a la vez. */
+export async function enParalelo(lista, n, tarea) {
+  let siguiente = 0;
+  await Promise.all(Array.from({ length: Math.min(n, lista.length) }, async () => {
+    while (siguiente < lista.length) { const i = siguiente++; await tarea(lista[i], i); }
+  }));
+}
+
+/** Abre el menú de compartir del teléfono (WhatsApp, correo…) o, si no hay, copia el texto. */
+export async function compartir(text, toast, copiado = 'Copiado. Pégalo en un mensaje.') {
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); toast(copiado); }
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('No se pudo compartir.', true);
+  }
+}
+
+export const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+/** Fecha de Firestore, Date o nada -> Date | null */
+export const aFecha = (v) => v?.toDate?.() ?? (v instanceof Date ? v : null);
+
+/** Datos de un jugador tal como se guardan (las fotos van aparte). */
+const DATOS = ['nombres', 'apellidos', 'dui', 'carnet', 'fechaNacimiento', 'inscripcion', 'funcion', 'equipo', 'posicion', 'camiseta', 'telefono', 'notas'];
+export const datosDe = (p) => Object.fromEntries(DATOS.map((k) => [k, p[k] ?? '']));
+/** Marca que cambia cada vez que se guarda una foto nueva del jugador. */
+export const versionFoto = () => Date.now().toString(36);

@@ -7,7 +7,8 @@
 
 import { $ } from './util.js';
 
-const PROPORCION = 85.6 / 54; // tamaño estándar de una tarjeta (ISO ID-1), el del DUI
+const TARJETA = 85.6 / 54; // tamaño estándar de una tarjeta (ISO ID-1), el del DUI
+const FICHA = 21.6 / 14; // media hoja carta, la ficha de inscripción
 const MARGEN = 0.05; // lo que se guarda alrededor del marco, por si no quedó exacto
 const TOMAS = 4; // fotos seguidas: se queda la más nítida
 
@@ -57,7 +58,8 @@ export function iniciarCamara() {
   function colocarMarco() {
     const [W, H, vw, vh] = [escena.clientWidth, escena.clientHeight, video.videoWidth, video.videoHeight];
     if (!dlg.open || !flujo || !vw || !W || !H) return;
-    const p = vertical ? 1 / PROPORCION : PROPORCION;
+    const forma = pedido.doc === 'ficha' ? FICHA : TARJETA;
+    const p = vertical ? 1 / forma : forma;
     const opciones = [W / vw, Math.min(W / vw, H / vh)].map((e) => {
       const ancho = Math.min(Math.min(W, vw * e) * 0.92, Math.min(H, vh * e) * 0.9 * p);
       return { e, ancho, detalle: ancho / e };
@@ -206,7 +208,7 @@ export function iniciarCamara() {
     $('#cam-titulo').textContent = p.titulo;
     // La silueta de la foto muestra cómo va el DUI. Un carnet puede tener cualquier diseño, y ser vertical
     marco.classList.toggle('con-silueta', p.doc === 'dui' && p.lado === 'frente');
-    btnGiro.hidden = p.doc === 'dui';
+    btnGiro.hidden = p.doc !== 'carnet';
     vertical = false;
     btnGiro.textContent = 'Vertical';
     dlg.showModal();

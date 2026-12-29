@@ -1,6 +1,6 @@
 # Registro de jugadores
 
-Aplicación web (instalable en el celular) para registrar jugadores tomando fotos de su **DUI** o **carnet de fútbol**. La app lee el texto de la foto (OCR), extrae la foto del rostro del documento, rellena la ficha, y al guardar todo queda en **Firebase (Firestore)**. Solo pueden entrar las cuentas que el administrador autorice.
+Aplicación web (instalable en el celular) para llevar los jugadores de una liga: se registran con la foto de su **ficha de inscripción**, **DUI** o **carnet**, cada uno recibe un **código único**, se inscriben en su equipo y se imprimen sus **carnets**. Todo queda en **Firebase (Firestore)**. Solo pueden entrar las cuentas que el administrador autorice.
 
 - Inicio de sesión: correo con contraseña propia, o Google (Firebase Authentication)
 - Base de datos: Cloud Firestore
@@ -10,11 +10,11 @@ Aplicación web (instalable en el celular) para registrar jugadores tomando foto
 ## Cómo funciona
 
 1. La persona autorizada entra con su correo y contraseña, o con Google. La primera vez escribe su correo, toca **Crear mi contraseña** y la elige con el enlace que le llega.
-2. Pulsa **Nuevo jugador** y toma foto del frente y reverso del **DUI** y/o del **carnet** (o las sube de la galería). **Tomar foto** abre la cámara dentro de la app con un marco del tamaño del documento y guarda solo lo que queda dentro (`js/camara.js`); si no hay permiso, queda el botón **Cámara normal**. Un mismo jugador puede tener los dos documentos.
+2. Pulsa **Nuevo jugador** y toma la foto de la **ficha**, el **DUI** o el **carnet** (o la sube de la galería). **Tomar foto** abre la cámara dentro de la app con un marco del tamaño del documento (`js/camara.js`); si no hay permiso, queda el botón **Cámara normal**. De la ficha se saca la foto del jugador, el número de inscripción impreso y, si se entiende, el DUI; lo escrito a mano se muestra recortado junto a cada campo para pasarlo (`js/ficha.js`).
 3. La app rellena número de documento, nombres, apellidos y fecha de nacimiento, y **saca la foto del jugador** del documento, como foto de carnet y sin fondo. Si ya hay fotos de documento en el formulario, el botón «Sacar del documento» repite el recorte. Para leer mejor, endereza la foto usando la cara impresa, amplía cada zona del documento y lee cada dato varias veces (`js/lectura.js`); lo que no se pudo confirmar queda marcado, y «Leer la foto otra vez» repite la lectura. **Siempre hay que revisar los datos**: el OCR puede equivocarse. En el DUI se valida además el dígito verificador. Si la foto del rostro no sale bien, se puede tomar o subir otra.
-4. Al guardar, el jugador aparece en el **Plantel**: una fila por jugador con su foto a la izquierda y su nombre, equipo, edad y posición a la derecha, más marcas de qué documentos ya tiene registrados.
-5. Desde el plantel: búsqueda (sin importar tildes), filtros (con DUI, con carnet, falta documento, por equipo), orden, ficha completa con fotos ampliables, edición, borrado y exportación a Excel.
-6. **Imprimir planilla:** una hoja horizontal por equipo (o de todos) con foto, nombre, DUI, carnet, nacimiento, posición, camiseta y columna de firma. En el diálogo de impresión se elige «Guardar como PDF». La **ficha** de cada jugador también se imprime, con las fotos de sus documentos.
+4. Al guardar, el jugador recibe su **código** y aparece en el **Plantel** con su foto, equipo y estado: inscrito, de baja o sin equipo.
+5. Desde el plantel: búsqueda por código, nombre, DUI, inscripción o equipo; filtros (inscritos, sin equipo, de baja, por revisar), orden, ficha completa, edición, borrado y exportación a Excel. **Por revisar** reúne a quienes les falta la foto, el DUI o la fecha, o tienen un dato que no cuadra, y dice cuál.
+6. **Hoja de inscripción** (por equipo, con espacio amplio para firmar y renglones en blanco hasta el cupo), **Acta de cambios** (quién entró y quién salió entre dos fechas) y **ficha** de cada jugador. En el diálogo de impresión se elige «Guardar como PDF».
 7. **Administrar** (solo administradores): agregar o quitar usuarios, hacer a otros administradores, ver el **historial** de cambios y descargar el **respaldo completo**: un ZIP con una carpeta por jugador (su cara y las fotos de sus documentos como archivos), una tabla para Excel (`jugadores.csv`) y todos los datos (`respaldo.json`). Contiene DUI y fotos: hay que guardarlo con cuidado. Por ahora la app no tiene botón para restaurarlo.
 8. **Cambios en vivo:** lo que una persona agrega, edita o borra aparece solo en las demás pantallas (lista, ficha abierta, formulario, equipos, carnets e historial), sin recargar. `js/conexion.js` vuelve a abrir la conexión cuando el teléfono sale de la app y regresa, o si una escucha falla.
 
@@ -61,40 +61,46 @@ npx serve .
 ```
 y abre `http://localhost:3000` (agrega también `localhost` en los dominios autorizados de Firebase si no aparece; normalmente ya viene).
 
-Pruebas del lector de datos:
-```
-node test/parser.test.mjs
-```
-
 ## Estructura de datos
 
 ```
 allowed/{correo}                 -> usuarios autorizados: nombre, admin (true/false), agregadoPor, agregadoEn
 historial/{id}                   -> accion, tipo, objetivoId, nombre, correo, cuando, cambios [{campo, antes, despues}]
                                     (solo los administradores pueden cambiarla)
-players/{id}                     -> nombres, apellidos, fechaNacimiento, equipo, posicion, camiseta,
-                                    telefono, notas, dui, carnet, foto (retrato 3:4),
-                                    creadoEn, creadoPor
-players/{id}/fotos/{clave}       -> { data: "data:image/jpeg;base64,..." }
-                                    clave: dui_frente | dui_reverso | carnet_frente | carnet_reverso
-equipos/{id}                     -> { nombre, color1, color2, patron }: patron ya no se usa (siempre 'liso')
+players/{id}                     -> codigo, nombres, apellidos, fechaNacimiento, dui, carnet, inscripcion,
+                                    funcion (jugador | representante), equipo, estado ('activo' | 'baja' | ''),
+                                    inscritoEn, bajaEn, posicion, camiseta, telefono, notas,
+                                    fotoV y fotoNota (versión y problema de la foto),
+                                    carnetDe y carnetEn (último carnet impreso), creadoEn, creadoPor
+players/{id}/fotos/{clave}       -> { data: "data:image/...;base64,..." }
+                                    clave: retrato | ficha_frente | dui_frente | dui_reverso | carnet_frente | carnet_reverso
+ajustes/torneo                   -> reglas, textos e imágenes del carnet (solo los cambia un administrador)
+equipos/{id}                     -> { nombre, numero, categoria, representante, telefono, color1, color2, patron }
 documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" única de cada DUI (9 dígitos)
-                                    y carnet registrado; la usa la app para no repetir jugadores
+                                    y carnet registrado. También codigo_{código}, que nunca se borra
 ```
 
-## Equipos
+## Códigos, equipos y plantillas
 
-- Al registrar a un jugador hay que **elegir su equipo** (o «Sin equipo»). Desde ahí mismo se puede crear uno nuevo.
-- En **Equipos** (cabecera del plantel) se define el nombre y dos colores, que salen en la franja de sus carnets. Un equipo sin colores elegidos usa unos automáticos según su nombre.
-- Cambiar el nombre de un equipo lo cambia en todos sus jugadores. Solo se puede eliminar un equipo sin jugadores.
-- La foto de cada jugador es la de su documento, recortada como foto de carnet y sin fondo. Para volver a sacarla: **Editar > Sacar del documento**.
+- **Código:** inicial de cada apellido y tres cifras (`QC017`). Con un solo apellido la segunda letra es `X`; no cuentan «de», «del», «la». Un código nunca se vuelve a usar, ni al borrar al jugador. Los jugadores registrados antes de esta versión reciben el suyo la primera vez que entra un administrador.
+- **Plantilla** (Equipos > Ver plantilla): se inscribe escribiendo el código o el nombre, o pegando una lista de códigos. **Cambiar por otro** da de baja a uno e inscribe al otro en un solo paso.
+- **Reglas** (`js/reglas.js`): edad mínima en años cumplidos (33) y cupo por equipo (20); se cambian en **Administrar > Ajustes del torneo**. Los representantes no cuentan para el cupo ni la edad. Un jugador inscrito no puede entrar a otro equipo. Quien está de baja solo puede volver al suyo, salvo que un administrador lo **libere**.
+- Estas reglas las aplica la app. La base de datos solo impide repetir DUI, carnet y código.
+- Cada equipo tiene nombre, número, categoría, representante, teléfono y dos colores. Cambiar el nombre lo cambia en todos sus jugadores. Solo se puede eliminar un equipo sin jugadores.
+
+## Pasar datos del sistema anterior
+
+En **Administrar**:
+1. **Importar de Excel** (`js/tabla.js`): un `.xlsx`, un CSV o celdas pegadas. Reconoce las columnas por su título y deja corregirlas. Muestra el resultado antes de guardar, omite los DUI ya registrados y respeta los códigos que ya traigan ese formato.
+2. **Subir fichas en lote** (`js/lote.js`): hasta 40 fotos por tanda. Busca de quién es cada una por el DUI o el número de inscripción y saca su foto. Las que no se reconocen se asignan escribiendo el código.
 
 ## Carnets para imprimir
 
-- En **Carnets** (cabecera del plantel) se descargan en **PDF** o se imprimen los carnets **de un equipo** o **de todos**. En la ficha de cada jugador, **Ver carnet** permite el PDF, imprimirlo solo o guardarlo como imagen.
-- Cada carnet mide 14 × 7 cm, en horizontal. Caben 3 por hoja carta y 4 en oficio (21.6 × 33 cm) o A4, pegados y con líneas de corte. Cada equipo empieza siempre en una hoja nueva y dice su nombre arriba.
-- Lleva la foto del documento, nombre, equipo, DUI, carnet, nacimiento, posición y número. Se puede agregar el nombre de la liga y la temporada (se recuerdan en ese dispositivo).
-- Hay que imprimir **al 100 % (tamaño real)**, sin «ajustar a la página».
+- En **Carnets** se descargan en **PDF** o se imprimen los **pendientes** (nuevos o con cambios desde la última impresión), los de un equipo o todos. En la ficha de cada jugador, **Ver carnet** permite uno solo o guardarlo como imagen.
+- Cada carnet mide 8.5 × 6.8 cm, con reverso para amonestaciones y expulsiones. Caben 20 por tabloide, 9 por carta u oficio y 8 por A4. Cada equipo empieza en una hoja nueva, salvo que se elija juntarlos.
+- Lleva foto, código, sello y un **QR** que abre la ficha del jugador en la app (hay que tener acceso). El QR solo contiene el código.
+- Los logos, el sello y la firma se suben en **Ajustes del torneo**. Sin sello propio, se imprime uno con el nombre del torneo y el código.
+- Hay que imprimir **al 100 % (tamaño real)** y a doble cara, volteando por el borde que indica la app.
 - El PDF se arma en el navegador (`js/pdf.js`), sin enviar los datos a ningún servicio.
 
 ## Un jugador nunca se repite
@@ -108,11 +114,7 @@ documentos/{tipo}_{numero}       -> { jugadorId, tipo, creadoEn }: "llave" únic
 
 ### Pruebas automáticas
 ```
-node test/parser.test.mjs    # lectura de datos, dígito verificador, claves de documento
-node test/zip.test.mjs       # respaldo ZIP (se extrae con tar para validar)
-node test/carnets.test.mjs   # hojas de carnets, corte y PDF
-node test/equipos.test.mjs   # colores y cambio de nombre de equipos
-node test/backend.test.mjs   # guardado sin repetidos, contra un Firestore simulado
+for t in test/*.test.mjs; do node $t; done
 ```
 
 Los registros guardados con la primera versión (un documento por registro, campos `tipo` y `numero`) se siguen leyendo y se convierten al formato nuevo la primera vez que se editan.

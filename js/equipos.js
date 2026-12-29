@@ -1,12 +1,16 @@
-// Equipos: nombre y dos colores. Lista, editor y consulta de colores.
+// Equipos: nombre, número, categoría, representante y dos colores. Lista, editor y consulta.
 //
 // Un jugador guarda el NOMBRE de su equipo. Los colores salen en la franja de su carnet; si el equipo
 // todavía no los tiene elegidos, se le asignan unos fijos según su nombre.
 
 import { $, el, claveEquipo } from './util.js';
+import { normalizar } from './parser.js';
+import { esJugador, estadoDe } from './reglas.js';
 import { coloresPorDefecto, equipoSeguro } from './colores.js';
 
-export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
+const DATOS = ['numero', 'categoria', 'representante', 'telefono'];
+
+export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar, verPlantilla }) {
   const dlgLista = $('#dlg-equipos');
   const dlgEditor = $('#dlg-equipo');
   const form = $('#form-equipo');
@@ -16,18 +20,22 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
   let alGuardar = null;
   let guardando = false;
 
+  const completo = (g) => ({ ...equipoSeguro(g), ...Object.fromEntries(DATOS.map((k) => [k, String(g[k] ?? '')])) });
+
   /** Todos los equipos: los guardados y los que solo aparecen escritos en algún jugador. */
   function lista() {
     const mapa = new Map();
     for (const g of guardados) {
       const clave = claveEquipo(g.nombre);
-      if (clave && !mapa.has(clave)) mapa.set(clave, { ...equipoSeguro(g), id: g.id, clave, jugadores: 0 });
+      if (clave && !mapa.has(clave)) mapa.set(clave, { ...completo(g), id: g.id, clave, jugadores: 0, inscritos: 0 });
     }
     for (const p of getJugadores()) {
       const clave = claveEquipo(p.equipo);
       if (!clave) continue;
-      if (!mapa.has(clave)) mapa.set(clave, { nombre: String(p.equipo).trim(), ...coloresPorDefecto(clave), id: null, clave, jugadores: 0 });
-      mapa.get(clave).jugadores++;
+      if (!mapa.has(clave)) mapa.set(clave, { nombre: String(p.equipo).trim(), ...coloresPorDefecto(clave), id: null, clave, jugadores: 0, inscritos: 0 });
+      const e = mapa.get(clave);
+      e.jugadores++;
+      if (estadoDe(p) === 'activo' && esJugador(p)) e.inscritos++;
     }
     return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   }
@@ -37,7 +45,7 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
     const clave = claveEquipo(nombre);
     if (!clave) return null;
     const g = guardados.find((x) => claveEquipo(x.nombre) === clave);
-    return g ? equipoSeguro(g) : { nombre, ...coloresPorDefecto(clave) };
+    return g ? completo(g) : { nombre, ...coloresPorDefecto(clave) };
   }
 
   function escuchar() {
@@ -65,8 +73,12 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
   /* ---------- Lista ---------- */
 
   function pintarLista() {
-    const equipos = lista();
+    const todos = lista();
+    const texto = normalizar($('#eq-buscar').value.trim());
+    const equipos = todos.filter((e) => !texto || normalizar(`${e.nombre} ${e.representante ?? ''}`).includes(texto) || e.numero === texto);
+    const { cupo } = getAjustes();
     $('#equipos-vacio').hidden = equipos.length > 0;
+    $('#equipos-vacio').textContent = todos.length ? 'Ningún equipo coincide.' : 'Todavía no hay equipos. Crea el primero.';
     $('#lista-de-equipos').replaceChildren(
       ...equipos.map((e) =>
         el(
@@ -77,10 +89,11 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
             'div',
             { class: 'equipo-info' },
             el('strong', { text: e.nombre }),
-            el('span', { text: `${e.jugadores} jugador${e.jugadores === 1 ? '' : 'es'}${e.id ? '' : ' · colores automáticos'}` }),
+            el('span', { text: [e.numero ? `N.º ${e.numero}` : '', `${e.inscritos} de ${cupo} inscritos`, e.inscritos > cupo ? 'pasado del cupo' : ''].filter(Boolean).join(' · ') }),
             el(
               'div',
               { class: 'usuario-acciones' },
+              el('button', { type: 'button', class: 'btn primario peq', text: 'Ver plantilla', onclick: () => verPlantilla(e) }),
               el('button', { type: 'button', class: 'btn secundario peq', text: 'Editar', onclick: () => abrirEditor({ equipo: e }) }),
               // Solo se puede borrar un equipo vacío: así ningún jugador se queda sin equipo por accidente.
               e.id && !e.jugadores ? el('button', { type: 'button', class: 'btn texto peq peligro', text: 'Eliminar', onclick: () => eliminar(e) }) : null,
@@ -102,7 +115,8 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
     }
   }
 
-  $('#btn-equipos').addEventListener('click', () => { pintarLista(); dlgLista.showModal(); });
+  $('#btn-equipos').addEventListener('click', () => { $('#eq-buscar').value = ''; pintarLista(); dlgLista.showModal(); });
+  $('#eq-buscar').addEventListener('input', pintarLista);
   $('#btn-nuevo-equipo').addEventListener('click', () => abrirEditor());
 
   /* ---------- Editor ---------- */
@@ -111,6 +125,7 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
     nombre: $('#eq-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 60),
     color1: $('#eq-color1').value,
     color2: $('#eq-color2').value,
+    ...Object.fromEntries(DATOS.map((k) => [k, $(`#eq-${k}`).value.trim()])),
     patron: 'liso', // las reglas de Firebase ya publicadas piden este campo
   });
 
@@ -130,6 +145,7 @@ export function iniciarEquipos({ api, getJugadores, toast, alCambiar }) {
     const e = equipo ?? { nombre: '', color1: '#1565c0', color2: '#ffffff' };
     $('#eq-titulo').textContent = equipo ? 'Editar equipo' : 'Nuevo equipo';
     $('#eq-nombre').value = e.nombre;
+    for (const k of DATOS) $(`#eq-${k}`).value = e[k] ?? '';
     $('#eq-color1').value = e.color1;
     $('#eq-color2').value = e.color2;
     dlgEditor.showModal();

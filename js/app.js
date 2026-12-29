@@ -1,16 +1,23 @@
 import { VERSION } from './instalar.js';
 import { CONFIGURADO } from './firebase-config.js';
-import { procesarFoto, cargarCanvas, comprimir, recorteCentrado } from './images.js';
+import { procesarFoto, cargarCanvas, comprimir, notaRetrato, recorteCentrado } from './images.js';
 import { iniciarCamara } from './camara.js';
 import { girar, leerDocumento } from './lectura.js';
 import { extraerRostro } from './rostro.js';
 import { parsearLecturas, validarDUI, formatearDUI, normalizar, claveDocumento } from './parser.js';
-import { $, $$, el, DOCS, LADOS, CLAVES, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, iguales, leerFotosDe, silueta } from './util.js';
+import { $, $$, el, DOCS, ladosDe, CLAVES, tituloFoto, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, iguales, leerFotosDe, aFecha, plural, versionFoto } from './util.js';
+import { ESTADOS, esJugador, estadoDe, inscritos, leerCodigo, mismoEquipo, motivoEdad, motivoNoEntra, ocupados, prefijoCodigo, problemas, siguienteNumero, tieneFoto } from './reglas.js';
+import { datosFicha } from './ficha.js';
 import { construirCsv, descargar } from './respaldo.js';
-import { construirPlanilla, construirFicha, imprimir } from './impresion.js';
+import { construirActa, construirPlanilla, construirFicha, imprimir } from './impresion.js';
 import { iniciarAdmin } from './admin.js';
 import { iniciarEquipos } from './equipos.js';
 import { iniciarCarnets } from './carnets.js';
+import { iniciarRetratos } from './retratos.js';
+import { iniciarTorneo } from './torneo.js';
+import { iniciarPlantilla } from './plantilla.js';
+import { iniciarImportar } from './importar.js';
+import { iniciarLote } from './lote.js';
 import { iniciarAcceso } from './acceso.js';
 import { iniciarHistorial } from './historial.js';
 import { iniciarNavegacion } from './navegacion.js';
@@ -84,18 +91,24 @@ async function iniciar() {
   let players = [];
   const filtro = { doc: 'todos', equipo: '', orden: 'recientes' };
 
-  const equipos = iniciarEquipos({
-    api,
-    getJugadores: () => players,
-    toast,
-    alCambiar: () => {
-      if (!usuario) return;
-      pintarLista();
-      if (dlgForm.open) pintarOpcionesEquipo();
-    },
+  const retratos = iniciarRetratos({ api });
+  const alCambiarAlgo = () => {
+    if (!usuario) return;
+    pintarLista();
+    carnets.refrescar();
+    plantilla.refrescar(equipos.lista());
+    if (dlgForm.open) { pintarOpcionesEquipo(); revisarReglas(); }
+  };
+  const torneo = iniciarTorneo({ api, toast, alCambiar: () => { equipos.refrescar(); alCambiarAlgo(); } });
+  const { ajustes } = torneo;
+  const equipos = iniciarEquipos({ api, getJugadores: () => players, getAjustes: ajustes, toast, alCambiar: alCambiarAlgo, verPlantilla: (e) => plantilla.abrir(e) });
+  const carnets = iniciarCarnets({ api, getJugadores: () => players, getAjustes: ajustes, retratos, equipoDe: equipos.equipoDe, toast });
+  const plantilla = iniciarPlantilla({
+    api, getUsuario: () => usuario, getJugadores: () => players, getAjustes: ajustes, retratos, toast,
+    abrirJugador: (id) => abrirDetalle(id),
+    imprimirHoja: (nombre) => abrirPlanilla(claveEquipo(nombre)),
   });
-  const carnets = iniciarCarnets({ getJugadores: () => players, equipoDe: equipos.equipoDe, toast });
-  const retratoDe = (p, clase) => el('div', { class: clase }, p.foto ? el('img', { src: p.foto, alt: '', loading: 'lazy' }) : silueta());
+  const retratoDe = retratos.nodo;
 
   /* ---------- Sesión ---------- */
 
@@ -110,6 +123,7 @@ async function iniciar() {
     cancelarEscucha?.();
     cancelarEscucha = null;
     equipos.dejarDeEscuchar();
+    torneo.dejarDeEscuchar();
     usuario = user;
     players = [];
     if (!user) {
@@ -120,6 +134,7 @@ async function iniciar() {
     $('#usuario-email').textContent = user.email;
     $('#btn-admin').hidden = !user.admin; // solo los administradores ven "Administrar"
     mostrarVista('app');
+    torneo.escuchar();
     equipos.escuchar();
     let primera = true;
     cancelarEscucha = api.escuchar(
@@ -131,7 +146,8 @@ async function iniciar() {
         if (cambio && !primera) actualizarAbiertas();
         if (primera && alDia) {
           primera = false;
-          recuperarBorrador();
+          recuperarBorrador().then(abrirDelEnlace);
+          ponerCodigosQueFaltan();
         }
       },
       (e) => {
@@ -140,6 +156,32 @@ async function iniciar() {
       },
     );
   });
+
+  /** El QR del carnet trae ?c=QC017: abre la ficha de ese jugador. */
+  function abrirDelEnlace() {
+    const q = new URLSearchParams(location.search);
+    const codigo = leerCodigo(q.get('c') || '');
+    if (!codigo) return;
+    q.delete('c');
+    history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '')); // al recargar ya no se vuelve a abrir
+    const p = players.find((x) => x.codigo === codigo);
+    if (!p) toast(`No hay ningún jugador con el código ${codigo}.`, true);
+    else if (!dlgForm.open) abrirDetalle(p.id);
+  }
+
+  /** Los registrados antes de que hubiera códigos reciben el suyo, por orden de llegada. */
+  async function ponerCodigosQueFaltan() {
+    if (!usuario.admin) return; // con que lo haga un administrador basta
+    const sin = players.filter((p) => !p.codigo && p.creadoEn).sort((a, b) => a.creadoEn - b.creadoEn);
+    try {
+      for (const p of sin) {
+        if (!usuario) return;
+        await api.ponerCodigo(p, siguienteNumero(players, prefijoCodigo(p)), usuario.email);
+      }
+    } catch (e) {
+      console.warn('Códigos:', e.code || e);
+    }
+  }
 
   /* ---------- Cambios en vivo ---------- */
 
@@ -159,12 +201,15 @@ async function iniciar() {
   /** Además de la lista, se ponen al día las ventanas que estén abiertas. */
   function actualizarAbiertas() {
     equipos.refrescar();
+    plantilla.refrescar(equipos.lista());
     carnets.refrescar();
     historial.refrescar();
     if (dlgPlanilla.open) resumenPlanilla();
+    if (dlgActa.open) resumenActa();
     if (dlgDetalle.open) actualizarFicha();
     if (dlgForm.open && !guardando) {
       if (editando) sincronizarEdicion();
+      revisarReglas();
       evaluarRepetido(); // otro teléfono pudo registrar ese DUI/carnet mientras se llenaba el formulario
     }
   }
@@ -186,6 +231,7 @@ async function iniciar() {
   const comparar = {
     recientes: (a, b) => (b.creadoEn?.getTime?.() ?? Infinity) - (a.creadoEn?.getTime?.() ?? Infinity),
     nombre: (a, b) => `${a.apellidos} ${a.nombres}`.localeCompare(`${b.apellidos} ${b.nombres}`, 'es'),
+    codigo: (a, b) => (a.codigo || '\uffff').localeCompare(b.codigo || '\uffff'),
     equipo: (a, b) => (a.equipo || '￿').localeCompare(b.equipo || '￿', 'es') || comparar.nombre(a, b),
     edad: (a, b) => (b.fechaNacimiento || '').localeCompare(a.fechaNacimiento || '') || comparar.nombre(a, b),
   };
@@ -202,9 +248,9 @@ async function iniciar() {
 
   function pintarStats(equipos) {
     $('#st-total').textContent = players.length;
-    $('#st-dui').textContent = players.filter((p) => p.dui).length;
-    $('#st-carnet').textContent = players.filter((p) => p.carnet).length;
+    $('#st-inscritos').textContent = players.filter((p) => estadoDe(p) === 'activo' && esJugador(p)).length;
     $('#st-equipos').textContent = equipos.length;
+    $('#st-revisar').textContent = players.filter((p) => problemas(p, ajustes()).length).length;
   }
 
   function pintarEquipos(equipos) {
@@ -237,26 +283,23 @@ async function iniciar() {
     pintarEquipos(equipos);
 
     const texto = normalizar($('#buscar').value.trim());
+    const codigo = leerCodigo(texto); // «mr 32» encuentra a MR032
     const filtrados = ordenar(
       players.filter((p) => {
-        if (filtro.doc === 'dui' && !p.dui) return false;
-        if (filtro.doc === 'carnet' && !p.carnet) return false;
-        if (filtro.doc === 'incompletos' && p.dui && p.carnet) return false;
+        if (filtro.doc === 'revisar' ? !problemas(p, ajustes()).length : filtro.doc !== 'todos' && estadoDe(p) !== filtro.doc) return false;
         if (filtro.equipo && claveEquipo(p.equipo) !== filtro.equipo) return false;
-        if (!texto) return true;
-        return normalizar([p.nombres, p.apellidos, p.dui, p.carnet, p.equipo, p.posicion, p.telefono].join(' ')).includes(texto);
+        if (!texto || (codigo && p.codigo === codigo)) return true;
+        return normalizar([p.codigo, p.nombres, p.apellidos, p.nombres, p.dui, p.inscripcion, p.carnet, p.equipo, p.posicion, p.telefono].join(' ')).includes(texto);
       }),
     );
 
     ponerFilas(filtrados);
-    $('#resumen').textContent = players.length
-      ? `${filtrados.length} de ${players.length} jugador${players.length === 1 ? '' : 'es'}`
-      : '';
+    $('#resumen').textContent = players.length ? `${filtrados.length} de ${plural(players.length, 'jugador', 'jugadores')}` : '';
     const vacio = $('#vacio');
     vacio.hidden = filtrados.length > 0;
     $('#vacio-texto').textContent = players.length
       ? 'Ningún jugador coincide con tu búsqueda.'
-      : 'Aún no hay jugadores. Pulsa «Nuevo jugador» y toma la foto de un DUI o carnet.';
+      : 'Aún no hay jugadores. Pulsa «Nuevo jugador» y toma la foto de su ficha o de su DUI.';
   }
 
   // Solo se tocan las filas que cambiaron: así las fotos no parpadean ni se pierde el lugar al llegar un cambio.
@@ -265,8 +308,9 @@ async function iniciar() {
     const ul = $('#lista');
     const visibles = new Set();
     const nodos = lista.map((p) => {
+      const avisos = filtro.doc === 'revisar' ? problemas(p, ajustes()).join('. ') : '';
       let f = filas.get(p.id);
-      if (f?.p !== p) filas.set(p.id, (f = { p, nodo: crearFila(p) }));
+      if (f?.p !== p || f.avisos !== avisos) filas.set(p.id, (f = { p, avisos, nodo: crearFila(p, avisos) }));
       visibles.add(f.nodo);
       return f.nodo;
     });
@@ -278,12 +322,10 @@ async function iniciar() {
     }
   }
 
-  const chipDoc = (nombre, hay) =>
-    el('span', { class: `doc-chip ${hay ? 'ok' : 'falta'}`, 'aria-label': hay ? `${nombre} registrado` : `Falta ${nombre}` }, hay ? '✓ ' : 'Falta ', nombre);
-
-  function crearFila(p) {
+  function crearFila(p, avisos = '') {
     const e = edad(p.fechaNacimiento);
-    const meta = [e != null ? `${e} años` : '', p.posicion, p.camiseta ? `N.º\u00a0${p.camiseta}` : ''].filter(Boolean).join(' · ');
+    const estado = estadoDe(p);
+    const meta = [e != null ? `${e} años` : '', esJugador(p) ? p.posicion : 'Representante', p.camiseta ? `N.º\u00a0${p.camiseta}` : ''].filter(Boolean).join(' · ');
     return el(
       'li',
       {},
@@ -297,9 +339,9 @@ async function iniciar() {
           el('div', { class: 'fila-equipo', text: p.equipo || 'Sin equipo' }),
           el('div', { class: 'fila-apellidos', text: p.apellidos || p.nombres || '(sin nombre)' }),
           p.apellidos ? el('div', { class: 'fila-nombres', text: p.nombres }) : null,
-          meta ? el('div', { class: 'fila-meta', text: meta }) : null,
+          avisos ? el('div', { class: 'fila-avisos', text: avisos }) : meta ? el('div', { class: 'fila-meta', text: meta }) : null,
         ),
-        el('div', { class: 'fila-docs' }, chipDoc('DUI', !!p.dui), chipDoc('Carnet', !!p.carnet)),
+        el('div', { class: 'fila-docs' }, p.codigo ? el('span', { class: 'codigo', text: p.codigo }) : null, el('span', { class: `estado ${estado}`, text: ESTADOS[estado] })),
       ),
     );
   }
@@ -413,28 +455,42 @@ async function iniciar() {
 
   function bloqueDoc(clave, titulo, numero) {
     const hay = !!numero;
-    let estado = null;
+    let sello = null;
     if (hay && clave === 'dui') {
       const ok = validarDUI(numero);
-      estado = el('span', { class: `sello ${ok ? 'ok' : 'warn'}`, text: ok ? 'Número válido' : 'Revisar número' });
+      sello = el('span', { class: `sello ${ok ? 'ok' : 'warn'}`, text: ok ? 'Número válido' : 'Revisar número' });
     }
     return el(
       'div',
       { class: `doc-card ${hay ? '' : 'falta'}` },
       el('span', { class: 'doc-card-t', text: titulo }),
       el('strong', { class: 'doc-card-n', text: hay ? numero : 'Sin registrar' }),
-      estado,
+      sello,
     );
+  }
+
+  /** Lo que se puede hacer con el equipo de este jugador. */
+  function accionEquipo(p) {
+    if (estadoDe(p) === 'libre') return null; // se inscribe desde el equipo, buscando su código
+    const e = equipos.lista().find((x) => mismoEquipo(x.nombre, p.equipo));
+    return e && el('button', { type: 'button', class: 'btn secundario', text: 'Ver su equipo', onclick: () => { dlgDetalle.close(); plantilla.abrir(e); } });
   }
 
   function renderFicha(p, fotos) {
     const e = edad(p.fechaNacimiento);
-    const chips = [p.posicion, p.camiseta ? `N.º\u00a0${p.camiseta}` : '', e != null ? `${e} años` : ''].filter(Boolean);
+    const estado = estadoDe(p);
+    const avisos = problemas(p, ajustes());
+    const chips = [esJugador(p) ? p.posicion : 'Representante', p.camiseta ? `N.º\u00a0${p.camiseta}` : '', e != null ? `${e} años` : ''].filter(Boolean);
+    const cuando = (v) => fechaHora(aFecha(v));
     const datos = [
       ['Nacimiento', fechaLegible(p.fechaNacimiento)],
       ['Teléfono', p.telefono ? el('a', { href: `tel:${p.telefono.replace(/[^\d+]/g, '')}`, text: p.telefono }) : ''],
+      ['Carnet anterior', p.carnet],
       ['Notas', p.notas],
-      ['Registrado', p.creadoEn ? p.creadoEn.toLocaleString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''],
+      ['Inscrito', estado === 'activo' ? cuando(p.inscritoEn) : ''],
+      ['De baja', estado === 'baja' ? cuando(p.bajaEn) : ''],
+      ['Carnet impreso', p.carnetDe ? cuando(p.carnetEn) : ''],
+      ['Registrado', cuando(p.creadoEn)],
     ].filter(([, v]) => v);
 
     let seccionFotos;
@@ -442,8 +498,7 @@ async function iniciar() {
       seccionFotos = el('p', { class: 'cargando', text: 'Cargando fotos de los documentos…' });
     } else {
       const items = CLAVES.filter((c) => fotos[c]).map((c) => {
-        const [doc, lado] = c.split('_');
-        const titulo = `${DOCS[doc]} · ${lado}`;
+        const titulo = tituloFoto(c);
         return el(
           'figure',
           {},
@@ -454,7 +509,7 @@ async function iniciar() {
       seccionFotos = items.length ? el('div', { class: 'fotos-doc' }, items) : el('p', { class: 'cargando', text: 'Sin fotos de documentos.' });
     }
 
-    $('#det-contenido').replaceChildren(
+    $('#det-contenido').replaceChildren(...[
       el(
         'div',
         { class: 'ficha-cab' },
@@ -465,23 +520,26 @@ async function iniciar() {
           el('div', { class: 'fila-equipo', text: p.equipo || 'Sin equipo' }),
           el('h3', { class: 'ficha-apellidos', text: p.apellidos || p.nombres || '(sin nombre)' }),
           p.apellidos ? el('div', { class: 'ficha-nombres', text: p.nombres }) : null,
+          el('div', { class: 'ficha-codigo' }, p.codigo ? el('span', { class: 'codigo', text: p.codigo }) : null, el('span', { class: `estado ${estado}`, text: ESTADOS[estado] })),
           chips.length ? el('div', { class: 'etiquetas' }, chips.map((c) => el('span', { class: 'etiqueta', text: c }))) : null,
         ),
       ),
+      avisos.length ? el('div', { class: 'aviso revisar' }, el('strong', { text: 'Por revisar' }), el('ul', {}, avisos.map((a) => el('li', { text: a })))) : null,
       el(
         'div',
         { class: 'ficha-acciones' },
-        el('button', { type: 'button', class: 'btn secundario', text: 'Ver carnet', onclick: () => carnets.abrirUno(p) }),
+        esJugador(p) ? el('button', { type: 'button', class: 'btn secundario', text: 'Ver carnet', onclick: () => carnets.abrirUno(p) }) : null,
+        accionEquipo(p),
         el('button', { type: 'button', class: 'btn secundario', text: 'Imprimir ficha', onclick: () => imprimirFicha(p) }),
         usuario?.admin ? el('button', { type: 'button', class: 'btn secundario', text: 'Ver cambios', onclick: () => historial.abrir({ id: p.id, nombre: nombreCompleto(p) }) }) : null,
       ),
-      el('div', { class: 'doc-cards' }, bloqueDoc('dui', 'DUI', p.dui), bloqueDoc('carnet', 'Carnet de fútbol', p.carnet)),
+      el('div', { class: 'doc-cards' }, bloqueDoc('dui', 'DUI', p.dui), bloqueDoc('inscripcion', 'N.º de inscripción', p.inscripcion)),
       datos.length
         ? el('dl', { class: 'datos' }, datos.map(([k, v]) => el('div', {}, el('dt', { text: k }), el('dd', {}, v))))
         : null,
       el('h4', { class: 'sub-titulo', text: 'Fotos de los documentos' }),
       seccionFotos,
-    );
+    ].filter(Boolean));
   }
 
   async function abrirDetalle(id) {
@@ -491,7 +549,7 @@ async function iniciar() {
     detalleP = p;
     detalleFotos = null;
     renderFicha(p, null);
-    dlgDetalle.showModal();
+    if (!dlgDetalle.open) dlgDetalle.showModal();
     await cargarFotosFicha(p);
   }
 
@@ -519,9 +577,12 @@ async function iniciar() {
     if (otrasFotos || !detalleFotos) cargarFotosFicha(p);
   }
 
+  /** Jugadores con su foto cargada; si no se pueden bajar, se imprime sin ellas. */
+  const conFotos = (lista) => retratos.conFotos(lista).catch((e) => { console.error(e); toast('No se pudieron cargar las fotos.', true); return lista; });
+
   async function imprimirFicha(p) {
-    const { fotos } = await cargarFotosDe(p);
-    await imprimir(construirFicha(p, fotos));
+    const [{ fotos }, [conFoto]] = await Promise.all([cargarFotosDe(p), conFotos([p])]);
+    await imprimir(construirFicha(conFoto, fotos));
   }
 
   $('#det-editar').addEventListener('click', async () => {
@@ -565,7 +626,13 @@ async function iniciar() {
     camiseta: $('#f-camiseta'),
     telefono: $('#f-telefono'),
     notas: $('#f-notas'),
+    inscripcion: $('#f-inscripcion'),
+    funcion: $('#f-funcion'),
   };
+  /** Campo con el número que trae cada documento. */
+  const NUMERO = { ficha: 'inscripcion', dui: 'dui', carnet: 'carnet' };
+  const NOMBRE_NUMERO = { ficha: 'el número de inscripción', dui: 'el número de DUI', carnet: 'el número de carnet' };
+  const VACIOS = { funcion: 'jugador' }; // valor de un campo sin tocar, si no es ''
 
   // Lo que la persona escribió a mano nunca se pisa con lo que lee el OCR.
   const tocados = new Set();
@@ -578,13 +645,15 @@ async function iniciar() {
       delete origen[nombre];
       actualizarMarcas();
       if (nombre === 'dui' || nombre === 'carnet') evaluarRepetido();
+      if (['fechaNacimiento', 'funcion', 'equipo'].includes(nombre)) revisarReglas();
     });
   }
 
   let editando = null;
   let fotosDoc = {}; // clave -> {dataUrl, cambiada}
   let textos = {}; // clave -> {texto, numeros}
-  let retrato = null; // {dataUrl, cambiada, manual, origen?}
+  let retrato = null; // {dataUrl, cambiada, manual, origen?, nota?}
+  let sinRetrato = false; // se pulsó Quitar en la foto del jugador
   let colaOcr = Promise.resolve();
   let guardando = false;
   let inicial = ''; // cómo estaba el formulario al abrirlo: si ya no es igual, hay algo que se puede perder
@@ -605,7 +674,7 @@ async function iniciar() {
 
   function actualizarMarcas() {
     for (const d of Object.keys(DOCS)) {
-      const completo = campos[d].value.trim() || LADOS.some((l) => fotosDoc[`${d}_${l}`]);
+      const completo = ladosDe(d).some((l) => fotosDoc[`${d}_${l}`]);
       $(`#seg-${d}`).classList.toggle('completo', !!completo);
     }
   }
@@ -629,6 +698,36 @@ async function iniciar() {
 
   /* --- Jugador ya registrado: se avisa y se actualiza, nunca se duplica --- */
 
+  /** Equipo elegido, edad y cupo: se avisa mientras se llena, antes de guardar. */
+  function revisarReglas() {
+    const quien = editando ?? existente;
+    const ligado = quien && estadoDe(quien) !== 'libre';
+    const nota = $('#f-equipo-nota');
+    campos.equipo.disabled = !!ligado;
+    $('#f-equipo-nuevo').hidden = !!ligado;
+    if (ligado) campos.equipo.value = opcionEquipo(quien.equipo);
+    const p = { funcion: campos.funcion.value, fechaNacimiento: campos.fechaNacimiento.value };
+    const falta = motivoEdad(p, ajustes());
+    const ayuda = $('#edad-ayuda');
+    const e = edad(p.fechaNacimiento);
+    ayuda.textContent = p.fechaNacimiento ? falta || (e != null ? `${e} años cumplidos` : '') : '';
+    ayuda.className = `campo-ayuda ${falta ? 'warn' : 'ok'}`;
+
+    let texto = '';
+    if (ligado) texto = `${estadoDe(quien) === 'baja' ? 'Está de baja en' : 'Está inscrito en'} ${quien.equipo}. Las altas, bajas y cambios se hacen en Equipos > Ver plantilla.`;
+    else if (campos.equipo.value && campos.equipo.value !== SIN_EQUIPO) {
+      const no = impedimento();
+      const [n, cupo] = [ocupados(players, campos.equipo.value), ajustes().cupo];
+      texto = no && (campos.fechaNacimiento.value || n >= cupo) ? `No puede entrar a este equipo. ${no}.` : `${n} de ${cupo} jugadores inscritos.`;
+    }
+    nota.textContent = texto;
+    nota.hidden = !texto;
+  }
+
+  /** Por qué no puede entrar al equipo elegido, o ''. */
+  const impedimento = () =>
+    motivoNoEntra({ id: (editando ?? existente)?.id, equipo: '', estado: '', funcion: campos.funcion.value, fechaNacimiento: campos.fechaNacimiento.value || existente?.fechaNacimiento || '' }, campos.equipo.value, { jugadores: players, ajustes: ajustes() });
+
   function aplicarTextosForm() {
     $('#form-titulo').textContent = editando ? 'Editar jugador' : existente ? 'Actualizar jugador' : 'Nuevo jugador';
     $('#btn-guardar').textContent = editando ? 'Guardar cambios' : existente ? 'Actualizar ficha' : 'Guardar';
@@ -642,13 +741,15 @@ async function iniciar() {
     return {
       porDui: kd ? otros.find((p) => claveDocumento('dui', p.dui) === kd) : null,
       porCarnet: kc ? otros.find((p) => claveDocumento('carnet', p.carnet) === kc) : null,
+      // El número de inscripción solo sirve de pista mientras no se tenga el DUI (se anota a mano y puede repetirse)
+      porNumero: !kd && !kc && campos.inscripcion.value.trim() && !editando ? otros.find((p) => p.inscripcion === campos.inscripcion.value.trim()) : null,
     };
   }
 
   let avisoVisto = '';
   function evaluarRepetido() {
     const aviso = $('#aviso-repetido');
-    const { porDui, porCarnet } = buscarRepetidos();
+    const { porDui, porCarnet, porNumero } = buscarRepetidos();
     existente = null;
     conflicto = '';
     const eliminado = editando && !players.some((p) => p.id === editando.id);
@@ -658,8 +759,8 @@ async function iniciar() {
     } else if (porDui && porCarnet && porDui.id !== porCarnet.id) {
       // Dos jugadores distintos: no hay a cuál actualizar, así que no se deja guardar.
       conflicto = `El DUI es de ${nombreCompleto(porDui)} y el carnet es de ${nombreCompleto(porCarnet)}. Son jugadores distintos: revisa los números.`;
-    } else if (porDui || porCarnet) {
-      const p = porDui || porCarnet;
+    } else if (porDui || porCarnet || porNumero) {
+      const p = porDui || porCarnet || porNumero;
       if (editando) conflicto = `Ese ${porDui ? 'DUI' : 'carnet'} ya pertenece a ${nombreCompleto(p)}. No se puede repetir.`;
       else existente = p;
     }
@@ -672,7 +773,6 @@ async function iniciar() {
       );
     } else if (existente) {
       const p = existente;
-      const docs = [p.dui ? 'DUI' : '', p.carnet ? 'carnet' : ''].filter(Boolean).join(' y ');
       aviso.className = 'repetido';
       aviso.replaceChildren(
         retratoDe(p, 'fila-foto'),
@@ -680,14 +780,15 @@ async function iniciar() {
           'div',
           { class: 'repetido-texto' },
           el('strong', { text: 'Este jugador ya está registrado' }),
-          el('p', { class: 'repetido-quien', text: `${nombreCompleto(p)}${p.equipo ? ` · ${p.equipo}` : ''}` }),
-          el('p', { text: `Documentos guardados: ${docs || 'ninguno'}.` }),
+          el('p', { class: 'repetido-quien', text: [p.codigo, nombreCompleto(p)].filter(Boolean).join(' · ') }),
+          el('p', { text: { activo: `Está inscrito en ${p.equipo}: no puede entrar a otro equipo.`, baja: `Está de baja en ${p.equipo}: solo puede volver a ese equipo.`, libre: 'No está en ningún equipo.' }[estadoDe(p)] }),
           el('p', { text: 'Si guardas, se actualiza su ficha con lo que escribiste o leíste. Lo que dejes en blanco se conserva. No se crea otro jugador.' }),
         ),
       );
     }
     aviso.hidden = !conflicto && !existente;
     aplicarTextosForm();
+    revisarReglas();
 
     // Si el aviso aparece o cambia, se lleva a la vista (el formulario puede estar desplazado hacia abajo).
     const marca = conflicto || existente?.id || '';
@@ -712,7 +813,7 @@ async function iniciar() {
       });
     }
     const tomar = () => tomarDocumento({
-      titulo: `${DOCS[doc]}, ${lado}`,
+      titulo: doc === 'ficha' ? 'Ficha de inscripción' : `${DOCS[doc]}, ${lado}`,
       doc,
       lado,
       alTomar: (archivo) => { if (dlgForm.open) alElegirFoto(clave, archivo); },
@@ -723,19 +824,20 @@ async function iniciar() {
       delete fotosDoc[clave];
       delete textos[clave];
       pintarSlot(clave);
+      pintarRecortes();
       actualizarMarcas();
     });
     return el(
       'div',
       { class: 'foto', 'data-clave': clave },
-      el('div', { class: 'foto-marco' }, el('span', { class: 'foto-vacio', text: lado === 'frente' ? 'Frente' : 'Reverso' })),
+      el('div', { class: 'foto-marco' }, el('span', { class: 'foto-vacio', text: doc === 'ficha' ? 'Ficha' : lado === 'frente' ? 'Frente' : 'Reverso' })),
       el('div', { class: 'foto-acciones' }, 
         el('button', { type: 'button', class: `btn ${lado === 'frente' ? 'primario' : 'secundario'} peq`, onclick: tomar }, 'Tomar foto'), inCam,
          el('label', { class: 'btn texto peq' }, 'Galería', inGal), quitar),
     );
   }
 
-  for (const doc of Object.keys(DOCS)) $(`#sec-${doc} .fotos`).append(...LADOS.map((l) => crearSlot(doc, l)));
+  for (const doc of Object.keys(DOCS)) $(`#sec-${doc} .fotos`).append(...ladosDe(doc).map((l) => crearSlot(doc, l)));
 
   function pintarSlot(clave) {
     const cont = $(`.foto[data-clave="${clave}"]`);
@@ -745,8 +847,7 @@ async function iniciar() {
     marco.classList.toggle('con-foto', !!f);
     $('.foto-vacio', marco).hidden = !!f;
     if (f) {
-      const [doc, lado] = clave.split('_');
-      marco.prepend(fotoAmpliable(f.dataUrl, `Foto del ${DOCS[doc]}, ${lado}`));
+      marco.prepend(fotoAmpliable(f.dataUrl, `Foto: ${tituloFoto(clave)}`));
     }
     $('[class*="peligro"]', cont).hidden = !f;
     mostrarReleer();
@@ -754,7 +855,7 @@ async function iniciar() {
   }
 
   function mostrarReleer() {
-    $('#btn-releer').hidden = !LADOS.some((l) => fotosDoc[`${docActual()}_${l}`]);
+    $('#btn-releer').hidden = !ladosDe(docActual()).some((l) => fotosDoc[`${docActual()}_${l}`]);
   }
 
   /* --- Estado de lectura --- */
@@ -791,7 +892,7 @@ async function iniciar() {
 
   async function procesar(clave, proc) {
     const [doc, lado] = clave.split('_');
-    const nombre = `${DOCS[doc]} (${lado})`;
+    const nombre = tituloFoto(clave);
     let leyoDatos = false;
     let leyoRostro = false;
     let ocrOk = false;
@@ -827,8 +928,7 @@ async function iniciar() {
         estadoOcr(true, 'Buscando la foto del jugador…');
         const url = await extraerRostro(derecha, rostro);
         if (url && fotosDoc[clave] && debeBuscarRostro(clave)) {
-          retrato = { dataUrl: url, cambiada: true, manual: false, origen: clave };
-          pintarRetrato();
+          await ponerRetrato({ dataUrl: url, manual: false, origen: clave });
           leyoRostro = true;
         }
       } catch (e) {
@@ -846,9 +946,10 @@ async function iniciar() {
 
     const partes = [leyoDatos ? 'datos' : '', leyoRostro ? 'foto del jugador' : ''].filter(Boolean);
     let msg = partes.length ? `Leído: ${partes.join(' y ')}. Revísalo antes de guardar.` : 'No se pudo leer nada claro; escribe los datos a mano.';
-    const faltan = [[doc, `el número de ${DOCS[doc]}`], ['nombres', 'los nombres'], ['apellidos', 'los apellidos'], ['fechaNacimiento', 'la fecha de nacimiento']]
+    const faltan = [[NUMERO[doc], NOMBRE_NUMERO[doc]], ['nombres', 'los nombres'], ['apellidos', 'los apellidos'], ['fechaNacimiento', 'la fecha de nacimiento']]
       .filter(([k]) => !campos[k].value.trim()).map(([, t]) => t);
     if (ocrOk && leyoDatos && faltan.length) msg = `No se alcanzó a leer ${faltan.join(', ')}. Toma otra foto más cerca y sin reflejos, o escríbelo a mano.`;
+    if (doc === 'ficha' && partes.length) msg = 'Ficha leída. Escribe el nombre como aparece en el recorte y revisa los números.';
     if (conflicto) msg = conflicto;
     else if (existente) msg = `Este jugador ya está registrado (${nombreCompleto(existente)}). Si guardas, se actualiza su ficha; no se crea otro.`;
     toast(msg, Boolean(conflicto) || (!partes.length && !existente));
@@ -867,9 +968,9 @@ async function iniciar() {
   const reemplazar = new Set(); // datos que la próxima lectura puede cambiar aunque ya tengan algo
   $('#btn-releer').addEventListener('click', () => {
     const doc = docActual();
-    const claves = LADOS.map((l) => `${doc}_${l}`).filter((c) => fotosDoc[c]);
+    const claves = ladosDe(doc).map((l) => `${doc}_${l}`).filter((c) => fotosDoc[c]);
     if (!claves.length) return toast(`Primero agrega la foto del ${DOCS[doc]}.`, true);
-    for (const k of [doc, 'nombres', 'apellidos', 'fechaNacimiento']) { tocados.delete(k); reemplazar.add(k); }
+    for (const k of [NUMERO[doc], ...(doc === 'ficha' ? ['dui', 'fechaNacimiento', 'funcion'] : ['nombres', 'apellidos', 'fechaNacimiento'])]) { tocados.delete(k); reemplazar.add(k); }
     for (const clave of claves) {
       const f = fotosDoc[clave];
       colaOcr = colaOcr.then(async () => {
@@ -885,16 +986,16 @@ async function iniciar() {
 
   /** Rellena el formulario con lo leído. Devuelve true si cambió algo. */
   function aplicarOcr(doc) {
-    const claves = LADOS.map((l) => `${doc}_${l}`).filter((c) => textos[c]);
+    const claves = ladosDe(doc).map((l) => `${doc}_${l}`).filter((c) => textos[c]);
     if (!claves.length) return false;
-    const r = parsearLecturas(doc === 'dui' ? 'DUI' : 'CARNET', claves.map((c) => textos[c]));
+    const r = doc === 'ficha' ? datosFicha(textos.ficha_frente) : parsearLecturas(doc === 'dui' ? 'DUI' : 'CARNET', claves.map((c) => textos[c]));
     let cambio = false;
-    const poner = (campo, valor, compartido) => {
-      if (tocados.has(campo)) return;
-      const actual = campos[campo].value;
+    const poner = (campo, valor, compartido, dudoso = r.dudosos.includes(campo)) => {
+      if (tocados.has(campo) || campos[campo].disabled) return;
+      const actual = campos[campo].value === VACIOS[campo] ? '' : campos[campo].value;
       if (!valor) {
         // Lo había llenado la foto anterior de este documento, que ya se cambió por otra
-        if (actual && origen[campo] === doc) { campos[campo].value = ''; delete origen[campo]; marcarDudoso(campo, false); }
+        if (actual && origen[campo] === doc) { campos[campo].value = VACIOS[campo] ?? ''; delete origen[campo]; marcarDudoso(campo, false); }
         return;
       }
       if (compartido && actual && origen[campo] !== doc && !reemplazar.has(campo)) return; // lo llenó otro documento: se respeta
@@ -902,20 +1003,48 @@ async function iniciar() {
       if (actual !== valor) { campos[campo].value = valor; cambio = true; }
       origen[campo] = doc;
       reemplazar.delete(campo);
-      marcarDudoso(campo, r.dudosos.includes(campo === doc ? 'numero' : campo));
+      marcarDudoso(campo, dudoso);
     };
-    poner(doc, r.numero, false);
-    poner('nombres', r.nombres, true);
-    poner('apellidos', r.apellidos, true);
-    poner('fechaNacimiento', r.fechaNacimiento, true);
-    poner('equipo', r.equipo, true);
+    if (doc === 'ficha') {
+      poner('inscripcion', r.inscripcion, false);
+      poner('dui', r.dui, true, r.dudosos.includes('numero'));
+      poner('funcion', r.funcion, true);
+      poner('fechaNacimiento', r.fechaNacimiento, true);
+      pintarRecortes();
+    } else {
+      poner(doc, r.numero, false, r.dudosos.includes('numero'));
+      poner('nombres', r.nombres, true);
+      poner('apellidos', r.apellidos, true);
+      poner('fechaNacimiento', r.fechaNacimiento, true);
+      poner('equipo', r.equipo, true);
+    }
     validarDuiUI();
     actualizarMarcas();
     evaluarRepetido(); // ¿ya existe un jugador con el DUI o carnet que se acaba de leer?
     return cambio;
   }
 
+  /** Lo escrito a mano en la ficha, junto al campo donde se pasa. */
+  const RECORTES = { nombre: 'nombres', equipo: 'equipo', fecha: 'fechaNacimiento', dui: 'dui', inscripcion: 'inscripcion' };
+  function pintarRecortes() {
+    const recortes = textos.ficha_frente?.recortes ?? {};
+    for (const [zona, campo] of Object.entries(RECORTES)) {
+      const caja = campos[campo].closest('.campo');
+      $('.recorte', caja)?.remove();
+      if (recortes[zona]) $('span', caja).after(el('img', { class: 'recorte', src: recortes[zona], alt: `Así está escrito en la ficha: ${$('span', caja).textContent}` }));
+    }
+  }
+
   /* --- Retrato del jugador --- */
+
+  /** Foto nueva del jugador: se mide si se ve bien antes de mostrarla. */
+  async function ponerRetrato(r, nota) {
+    try { nota ??= await notaRetrato(r.dataUrl); } catch (e) { console.warn('Calidad de la foto:', e); }
+    retrato = { ...r, cambiada: true, nota: nota ?? '' };
+    sinRetrato = false;
+    pintarRetrato();
+  }
+  $('#ret-aceptar').addEventListener('click', () => { if (retrato) { retrato = { ...retrato, nota: '', notaVista: true }; pintarRetrato(); } });
 
   function pintarRetrato() {
     const marco = $('#retrato-marco');
@@ -924,6 +1053,8 @@ async function iniciar() {
     $('.retrato-vacio', marco).toggleAttribute('hidden', !!retrato); // es un SVG: la propiedad .hidden no le hace efecto
     if (retrato) marco.prepend(fotoAmpliable(retrato.dataUrl, 'Foto del jugador'));
     $('#ret-quitar').hidden = !retrato;
+    $('#ret-nota').hidden = !retrato?.nota;
+    $('#ret-nota p').textContent = retrato?.nota ? `${retrato.nota}. Toma otra o confirma que se ve bien.` : '';
     anotarBorrador(true);
   }
 
@@ -965,8 +1096,7 @@ async function iniciar() {
       const canvas = await cargarCanvas(archivo);
       let url = null;
       try { url = await extraerRostro(canvas); } catch (e) { console.warn('Rostro:', e); }
-      retrato = { dataUrl: url || recorteCentrado(canvas), cambiada: true, manual: true };
-      pintarRetrato();
+      await ponerRetrato({ dataUrl: url || recorteCentrado(canvas), manual: true }, url ? undefined : 'No se distingue una cara en la foto');
     } catch (e) {
       console.error(e);
       toast('No se pudo leer esa imagen.', true);
@@ -983,13 +1113,14 @@ async function iniciar() {
   }
   $('#ret-quitar').addEventListener('click', () => {
     retrato = null;
+    sinRetrato = true;
     pintarRetrato();
   });
 
   /** Vuelve a sacar la cara (sin fondo) de las fotos de documento que ya están en el formulario. */
   $('#ret-doc').addEventListener('click', async () => {
-    const clave = ['dui_frente', 'carnet_frente', 'dui_reverso', 'carnet_reverso'].find((c) => fotosDoc[c]);
-    if (!clave) return toast('Primero agrega la foto del DUI o del carnet.', true);
+    const clave = ['ficha_frente', 'dui_frente', 'carnet_frente', 'dui_reverso', 'carnet_reverso'].find((c) => fotosDoc[c]);
+    if (!clave) return toast('Primero agrega la foto de la ficha, el DUI o el carnet.', true);
     try {
       estadoOcr(true, 'Buscando la foto del jugador…');
       const img = new Image();
@@ -999,8 +1130,7 @@ async function iniciar() {
       canvas.getContext('2d').drawImage(img, 0, 0);
       const url = await extraerRostro(canvas);
       if (!url) return toast('No se encontró un rostro en esa foto. Toma o sube la foto del jugador.', true);
-      retrato = { dataUrl: url, cambiada: true, manual: false, origen: clave };
-      pintarRetrato();
+      await ponerRetrato({ dataUrl: url, manual: false, origen: clave });
       toast('Foto del jugador actualizada.');
     } catch (e) {
       console.error(e);
@@ -1025,6 +1155,7 @@ async function iniciar() {
     fotosDoc = {};
     textos = {};
     retrato = null;
+    sinRetrato = false;
     tocados.clear();
     for (const k of Object.keys(origen)) delete origen[k];
     form.reset();
@@ -1039,17 +1170,17 @@ async function iniciar() {
         campo.value = valorEnFormulario(registro, k);
         if (registro[k]) tocados.add(k);
       }
-      if (registro.foto) retrato = { dataUrl: registro.foto, cambiada: false, manual: true };
     } else if (filtro.equipo) {
       // Si se está viendo un solo equipo, lo normal es que el nuevo jugador sea de ese.
       campos.equipo.value = equiposActuales().find(([k]) => k === filtro.equipo)?.[1] ?? '';
     }
-    form.elements.doc.value = registro && !registro.dui && registro.carnet ? 'carnet' : 'dui';
+    form.elements.doc.value = 'ficha';
     inicial = instantanea();
     ficha = borrador?.ficha ?? `${Date.now()}-${Math.random()}`;
     if (borrador) aplicarBorrador(borrador);
     mostrarSeccion();
     CLAVES.forEach(pintarSlot);
+    pintarRecortes();
     pintarRetrato();
     validarDuiUI();
     actualizarMarcas();
@@ -1059,6 +1190,7 @@ async function iniciar() {
     if (borrador) releerPendientes();
 
     if (registro) {
+      cargarRetrato(registro);
       const { fotos, deAntiguas } = await cargarFotosDe(registro);
       if (editando?.id !== registro.id) return;
       for (const c of CLAVES) {
@@ -1074,10 +1206,19 @@ async function iniciar() {
     }
   }
 
+  /** Foto que ya tiene guardada el jugador que se edita, si aquí no se ha puesto otra. */
+  async function cargarRetrato(p) {
+    let url = '';
+    try { url = await retratos.de(p); } catch (e) { console.warn('Foto:', e.code || e); }
+    if (!url || editando?.id !== p.id || retrato?.cambiada || sinRetrato) return;
+    retrato = { dataUrl: url, cambiada: false, manual: true, nota: p.fotoNota || '' };
+    pintarRetrato();
+  }
+
   $('#btn-nuevo').addEventListener('click', () => abrirFormulario());
 
   /** Cómo se ve en el formulario ese dato del jugador. */
-  const valorEnFormulario = (p, k) => (k !== 'equipo' ? p[k] ?? '' : p.equipo ? opcionEquipo(p.equipo) : SIN_EQUIPO);
+  const valorEnFormulario = (p, k) => (k !== 'equipo' ? p[k] || VACIOS[k] || '' : p.equipo ? opcionEquipo(p.equipo) : SIN_EQUIPO);
 
   /**
    * Otra persona cambió al jugador que se está editando: se ponen al día los datos que aquí no se han tocado,
@@ -1097,11 +1238,10 @@ async function iniciar() {
       marcarDudoso(k, false);
       cambios++;
     }
-    if ((antes.foto || '') !== (ahora.foto || '') && !retrato?.cambiada && !!retrato === !!antes.foto) {
-      retrato = ahora.foto ? { dataUrl: ahora.foto, cambiada: false, manual: true } : null;
-      cambios++;
-    }
+    const otraFoto = (antes.fotoV || antes.foto || '') !== (ahora.fotoV || ahora.foto || '') && !retrato?.cambiada && !sinRetrato;
+    if (otraFoto) { retrato = null; cambios++; }
     editando = ahora;
+    if (otraFoto) cargarRetrato(ahora);
     // El punto de partida pasa a ser lo nuevo: "sin guardar" es solo lo que se cambió aquí
     const base = JSON.parse(inicial);
     base[0] = Object.keys(campos).map((k) => valorEnFormulario(ahora, k));
@@ -1132,7 +1272,7 @@ async function iniciar() {
     return JSON.stringify([
       Object.values(campos).map((c) => c.value),
       CLAVES.map((c) => (fotosDoc[c]?.cambiada && !fotosDoc[c].antigua ? 'nueva' : quitadas.has(c) ? 'quitada' : '')),
-      retrato?.cambiada ? 'nuevo' : editando?.foto && !retrato ? 'quitado' : '',
+      retrato?.cambiada ? 'nuevo' : retrato?.notaVista ? 'vista' : sinRetrato && editando && tieneFoto(editando) ? 'quitado' : '',
     ]);
   }
   const haySinGuardar = () => dlgForm.open && instantanea() !== inicial;
@@ -1145,7 +1285,7 @@ async function iniciar() {
     valores: Object.fromEntries(Object.entries(campos).map(([k, c]) => [k, c.value])),
     doc: docActual(),
     quitadas: [...quitadas],
-    sinRetrato: !retrato,
+    sinRetrato,
     tocados: [...tocados],
     origen: { ...origen },
   });
@@ -1180,7 +1320,7 @@ async function iniciar() {
     textos = { ...b.textos };
     b.quitadas.forEach((c) => quitadas.add(c));
     if (b.retrato) retrato = b.retrato;
-    else if (b.sinRetrato) retrato = null;
+    sinRetrato = !!b.sinRetrato;
     tocados.clear();
     b.tocados.forEach((c) => tocados.add(c));
     Object.assign(origen, b.origen);
@@ -1271,7 +1411,8 @@ async function iniciar() {
       notas: campos.notas.value.trim(),
       dui: formatearDUI(campos.dui.value.trim()),
       carnet: campos.carnet.value.trim(),
-      foto: retrato ? retrato.dataUrl : '',
+      inscripcion: campos.inscripcion.value.trim(),
+      funcion: campos.funcion.value,
     };
 
     // Nunca se crea un jugador repetido: si el DUI o carnet ya existe, se actualiza esa ficha.
@@ -1279,13 +1420,18 @@ async function iniciar() {
     if (conflicto) return errorForm(conflicto);
     if (existente) {
       // Lo nuevo reemplaza a lo anterior (por si estaba mal); lo que se deja en blanco se conserva.
-      for (const k of Object.keys(datos)) if (datos[k] === '') datos[k] = existente[k] ?? '';
+      for (const k of Object.keys(datos)) if (datos[k] === '' || (k === 'funcion' && !tocados.has(k) && !origen[k])) datos[k] = existente[k] ?? '';
+      if (estadoDe(existente) !== 'libre') datos.equipo = existente.equipo;
     }
 
     if (!datos.nombres) return errorForm('Escribe los nombres del jugador.');
     if (!existente && !campos.equipo.value) return errorForm('Elige el equipo del jugador (o «Sin equipo»).');
-    if (!datos.dui && !datos.carnet) return errorForm('Escribe el número del DUI o del carnet.');
-    if (!existente && !Object.keys(fotosDoc).length) return errorForm('Agrega al menos una foto del DUI o del carnet.');
+    if (!datos.dui && !datos.inscripcion && !datos.carnet) return errorForm('Escribe el número de DUI o el de inscripción.');
+    const quien = editando ?? existente;
+    if (datos.equipo && (!quien || estadoDe(quien) === 'libre')) {
+      const no = impedimento();
+      if (no) return errorForm(`No se puede inscribir en ${datos.equipo}. ${no}. Para guardarlo en la base sin inscribirlo, elige «Sin equipo».`);
+    }
 
     const fotos = {};
     for (const clave of CLAVES) {
@@ -1294,13 +1440,25 @@ async function iniciar() {
       else if (!f && quitadas.has(clave)) fotos[clave] = null;
     }
 
+    // La foto del jugador va aparte; `fotoV` cambia con ella para que las demás pantallas la vuelvan a pedir
+    if (retrato?.cambiada) {
+      fotos.retrato = retrato.dataUrl;
+      Object.assign(datos, { fotoV: versionFoto(), fotoNota: retrato.nota || '' });
+    } else if (sinRetrato && editando) {
+      fotos.retrato = null;
+      Object.assign(datos, { fotoV: '', fotoNota: '' });
+    } else if (editando?.foto) {
+      fotos.retrato = editando.foto; // formato anterior: se muda de lugar
+      datos.fotoV = versionFoto();
+    } else if (retrato?.notaVista) datos.fotoNota = '';
+
     guardando = true;
     const btn = $('#btn-guardar');
     btn.disabled = true;
     btn.textContent = 'Guardando…';
     try {
       const actualizando = !!existente;
-      const resultado = await api.guardar({ id: editando?.id ?? existente?.id, datos, fotos, usuario: usuario.email, borrarAntiguas: !!editando?.tipo });
+      const resultado = await api.guardar({ id: editando?.id ?? existente?.id, datos, fotos, usuario: usuario.email, borrarAntiguas: !!editando?.tipo, codigoDesde: siguienteNumero(players, prefijoCodigo(datos)) });
       cerrarFormulario();
       toast(actualizando ? 'Ficha actualizada. No se creó otro jugador.' : editando ? 'Cambios guardados.' : 'Jugador guardado.');
       const { id } = resultado;
@@ -1335,55 +1493,94 @@ async function iniciar() {
     }
   });
 
-  /* ---------- Imprimir planilla ---------- */
+  /* ---------- Hoja de inscripción ---------- */
 
   const dlgPlanilla = $('#dlg-planilla');
 
   function jugadoresDePlanilla() {
     const clave = $('#pl-equipo').value;
-    return players.filter((p) => !clave || claveEquipo(p.equipo) === clave);
+    const activos = players.filter((p) => estadoDe(p) === 'activo');
+    return clave ? inscritos(activos, $('#pl-equipo').selectedOptions[0].text) : activos;
   }
 
   function resumenPlanilla() {
     const n = jugadoresDePlanilla().length;
-    $('#pl-resumen').textContent = `${n} jugador${n === 1 ? '' : 'es'} en la planilla.`;
-    $('#pl-imprimir').disabled = n === 0;
+    const uno = !!$('#pl-equipo').value;
+    $('#pl-blancos').closest('label').hidden = !uno;
+    $('#pl-resumen').textContent = `${plural(n, 'inscrito', 'inscritos')} en la hoja.`;
+    $('#pl-imprimir').disabled = n === 0 && !(uno && $('#pl-blancos').checked);
   }
 
-  $('#btn-planilla').addEventListener('click', () => {
-    if (!players.length) return toast('Todavía no hay jugadores para imprimir.');
-    const equipos = equiposActuales();
+  function abrirPlanilla(clave = filtro.equipo) {
+    const lista = equiposActuales();
+    if (!lista.length) return toast('Todavía no hay equipos.');
     const sel = $('#pl-equipo');
-    sel.replaceChildren(
-      el('option', { value: '', text: 'Todos los equipos' }),
-      ...equipos.map(([k, nombre]) => el('option', { value: k, text: nombre })),
-    );
-    sel.value = filtro.equipo; // empieza con el equipo que se está viendo en la lista
+    sel.replaceChildren(el('option', { value: '', text: 'Todos los equipos' }), ...lista.map(([k, nombre]) => el('option', { value: k, text: nombre })));
+    sel.value = clave; // empieza con el equipo que se está viendo
     resumenPlanilla();
     dlgPlanilla.showModal();
-  });
+  }
+  $('#btn-planilla').addEventListener('click', () => abrirPlanilla());
   $('#pl-equipo').addEventListener('change', resumenPlanilla);
+  $('#pl-blancos').addEventListener('change', resumenPlanilla);
 
   $('#form-planilla').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const clave = $('#pl-equipo').value;
-    const opcion = $('#pl-equipo').selectedOptions[0];
     const lista = jugadoresDePlanilla();
-    if (!lista.length) return;
+    const fotos = $('#pl-fotos').checked;
     dlgPlanilla.close();
+    if (fotos && lista.length > 40) toast('Cargando las fotos…');
     await imprimir(
-      construirPlanilla(lista, {
-        equipo: clave ? opcion.text : '',
-        fotos: $('#pl-fotos').checked,
+      construirPlanilla(fotos ? await conFotos(lista) : lista, {
+        equipo: clave ? equipos.lista().find((e) => e.clave === clave) : null,
+        ajustes: ajustes(),
+        fotos,
         firma: $('#pl-firma').checked,
         telefono: $('#pl-telefono').checked,
+        blancos: clave && $('#pl-blancos').checked ? Math.max(0, ajustes().cupo - lista.filter(esJugador).length) : 0,
       }),
     );
   });
 
+  /* ---------- Acta de cambios ---------- */
+
+  const dlgActa = $('#dlg-acta');
+  const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  /** Altas y bajas entre las dos fechas, por equipo. */
+  function cambiosDelActa() {
+    const [desde, hasta] = [$('#ac-desde').value, $('#ac-hasta').value];
+    const dentro = (v) => { const d = aFecha(v); return !!d && isoLocal(d) >= desde && isoLocal(d) <= hasta; };
+    return equipos.lista().map((e) => {
+      const suyos = players.filter((p) => mismoEquipo(p.equipo, e.nombre)).sort(comparar.nombre);
+      return { equipo: e.nombre, altas: suyos.filter((p) => estadoDe(p) === 'activo' && dentro(p.inscritoEn)), bajas: suyos.filter((p) => estadoDe(p) === 'baja' && dentro(p.bajaEn)) };
+    }).filter((g) => g.altas.length || g.bajas.length);
+  }
+  function resumenActa() {
+    const grupos = cambiosDelActa();
+    const [a, b] = ['altas', 'bajas'].map((k) => grupos.reduce((n, g) => n + g[k].length, 0));
+    $('#ac-resumen').textContent = grupos.length ? `${plural(a, 'entra', 'entran')} y ${plural(b, 'sale', 'salen')}, en ${plural(grupos.length, 'equipo', 'equipos')}.` : 'No hubo cambios en esas fechas.';
+    $('#ac-imprimir').disabled = !grupos.length;
+  }
+  $('#btn-acta').addEventListener('click', () => {
+    $('#ac-desde').value = $('#ac-hasta').value = isoLocal(new Date());
+    resumenActa();
+    dlgActa.showModal();
+  });
+  for (const id of ['#ac-desde', '#ac-hasta']) $(id).addEventListener('change', resumenActa);
+  $('#form-acta').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    dlgActa.close();
+    await imprimir(construirActa(cambiosDelActa(), { desde: $('#ac-desde').value, hasta: $('#ac-hasta').value, ajustes: ajustes() }));
+  });
+
   /* ---------- Administrar (solo administradores) ---------- */
 
-  iniciarAdmin({ api, getUsuario: () => usuario, getJugadores: () => players, getEquipos: () => equipos.lista(), toast });
+  const comun = { api, getUsuario: () => usuario, getJugadores: () => players, getAjustes: ajustes, getEquipos: () => equipos.lista(), retratos, toast };
+  iniciarAdmin(comun);
+  iniciarImportar(comun);
+  iniciarLote(comun);
 
   /* ---------- Cerrar diálogos ---------- */
   $$('[data-cerrar]').forEach((b) => b.addEventListener('click', () => {

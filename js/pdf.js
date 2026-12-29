@@ -37,7 +37,15 @@ export function crearPdf(paginas, titulo = '') {
 
   // 1 catálogo, 2 páginas, 3 letra, 4 información; después: página, contenido e imágenes de cada hoja
   let sig = 5;
-  const plan = paginas.map((p) => ({ p, pagina: sig++, contenido: sig++, imgs: (p.imagenes ?? []).map((i) => ({ i, num: sig++ })) }));
+  const yaEsta = new Map(); // jpeg -> número de objeto: el reverso, igual en todos los carnets, se guarda una vez
+  const plan = paginas.map((p) => ({
+    p, pagina: sig++, contenido: sig++,
+    imgs: (p.imagenes ?? []).map((i) => {
+      const nueva = !yaEsta.has(i.jpeg);
+      if (nueva) yaEsta.set(i.jpeg, sig++);
+      return { i, num: yaEsta.get(i.jpeg), nueva };
+    }),
+  }));
 
   poner('%PDF-1.4\n');
   poner(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
@@ -61,7 +69,8 @@ export function crearPdf(paginas, titulo = '') {
         `/Resources << /Font << /F1 3 0 R >> /XObject << ${imgs.map(({ num }, k) => `/I${k} ${num} 0 R`).join(' ')} >> >>`,
     );
     objeto(contenido, '', enc.encode(ops));
-    for (const { i, num } of imgs) {
+    for (const { i, num, nueva } of imgs) {
+      if (!nueva) continue;
       objeto(num, `/Type /XObject /Subtype /Image /Width ${i.px} /Height ${i.py} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`, i.jpeg);
     }
   }

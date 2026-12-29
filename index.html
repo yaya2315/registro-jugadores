@@ -98,12 +98,12 @@
             <button id="btn-carnets" type="button" class="btn hero-btn">Carnets</button>
           </div>
         </div>
-        <p class="hero-sub">Jugadores registrados con su DUI y carnet</p>
+        <p class="hero-sub">Todos los jugadores de la liga, con su código y su equipo</p>
         <dl class="stats">
           <div><dt>Jugadores</dt><dd id="st-total">0</dd></div>
-          <div><dt>DUI</dt><dd id="st-dui">0</dd></div>
-          <div><dt>Carnets</dt><dd id="st-carnet">0</dd></div>
+          <div><dt>Inscritos</dt><dd id="st-inscritos">0</dd></div>
           <div><dt>Equipos</dt><dd id="st-equipos">0</dd></div>
+          <div><dt>Por revisar</dt><dd id="st-revisar">0</dd></div>
         </dl>
       </div>
     </section>
@@ -113,7 +113,7 @@
         <div class="barra-busqueda">
         <label class="busqueda">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m21 21-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z"/></svg>
-          <input id="buscar" type="search" placeholder="Buscar" autocomplete="off" aria-label="Buscar por nombre, DUI, carnet o equipo">
+          <input id="buscar" type="search" placeholder="Buscar" autocomplete="off" aria-label="Buscar por código, nombre, DUI o equipo">
         </label>
         <button id="btn-filtros" type="button" class="btn secundario btn-filtros" aria-expanded="false" aria-controls="panel-filtros">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
@@ -126,9 +126,10 @@
         <div id="panel-filtros" class="panel-filtros" hidden>
         <div class="filtros" role="group" aria-label="Filtrar jugadores">
           <button type="button" class="chip activo" data-filtro="todos">Todos</button>
-          <button type="button" class="chip" data-filtro="dui">Con DUI</button>
-          <button type="button" class="chip" data-filtro="carnet">Con carnet</button>
-          <button type="button" class="chip" data-filtro="incompletos">Falta documento</button>
+          <button type="button" class="chip" data-filtro="activo">Inscritos</button>
+          <button type="button" class="chip" data-filtro="libre">Sin equipo</button>
+          <button type="button" class="chip" data-filtro="baja">De baja</button>
+          <button type="button" class="chip" data-filtro="revisar">Por revisar</button>
         </div>
         <div class="fila-selects">
           <label class="sel">
@@ -140,6 +141,7 @@
             <select id="sel-orden">
               <option value="recientes">Más recientes</option>
               <option value="nombre">Nombre (A-Z)</option>
+              <option value="codigo">Código</option>
               <option value="equipo">Equipo</option>
               <option value="edad">Edad (menor a mayor)</option>
             </select>
@@ -147,7 +149,8 @@
         </div>
         <div class="fila-botones">
           <button id="btn-csv" type="button" class="btn secundario">Exportar a Excel</button>
-          <button id="btn-planilla" type="button" class="btn secundario">Imprimir planilla</button>
+          <button id="btn-planilla" type="button" class="btn secundario">Hoja de inscripción</button>
+          <button id="btn-acta" type="button" class="btn secundario">Acta de cambios</button>
         </div>
         </div>
       </div>
@@ -182,29 +185,18 @@
 
         <!-- Lo primero: la foto del documento, que llena lo demás -->
         <section class="bloque" aria-label="Documentos">
-          <h3>Foto del DUI o carnet</h3>
-          <p class="ayuda">Empieza por aquí: los datos y la foto del jugador se llenan solos. Pon el documento dentro del marco y evita los reflejos. <strong>Revisa</strong> los datos antes de guardar.</p>
+          <h3>Foto de la ficha, DUI o carnet</h3>
+          <p class="ayuda">Empieza por aquí. De la ficha se saca la foto del jugador y el número de inscripción; lo escrito a mano lo ves al lado de cada dato para pasarlo. <strong>Revisa</strong> todo antes de guardar.</p>
           <fieldset class="segmentado">
             <legend class="sr">Documento a registrar</legend>
-            <label id="seg-dui"><input type="radio" name="doc" value="dui" checked><span>DUI</span></label>
-            <label id="seg-carnet"><input type="radio" name="doc" value="carnet"><span>Carnet de fútbol</span></label>
+            <label id="seg-ficha"><input type="radio" name="doc" value="ficha" checked><span>Ficha</span></label>
+            <label id="seg-dui"><input type="radio" name="doc" value="dui"><span>DUI</span></label>
+            <label id="seg-carnet"><input type="radio" name="doc" value="carnet"><span>Carnet</span></label>
           </fieldset>
 
-          <div id="sec-dui" class="doc-sec">
-            <div class="fotos"></div>
-            <label class="campo">
-              <span>Número de DUI</span>
-              <input id="f-dui" name="dui" inputmode="numeric" placeholder="00000000-0" autocomplete="off">
-              <small id="dui-ayuda" class="campo-ayuda"></small>
-            </label>
-          </div>
-          <div id="sec-carnet" class="doc-sec" hidden>
-            <div class="fotos"></div>
-            <label class="campo">
-              <span>Número de carnet</span>
-              <input id="f-carnet" name="carnet" autocomplete="off">
-            </label>
-          </div>
+          <div id="sec-ficha" class="doc-sec"><div class="fotos una"></div></div>
+          <div id="sec-dui" class="doc-sec" hidden><div class="fotos"></div></div>
+          <div id="sec-carnet" class="doc-sec" hidden><div class="fotos"></div></div>
           <button id="btn-releer" type="button" class="btn secundario" hidden>Leer la foto otra vez</button>
 
           <div id="ocr-estado" class="ocr" hidden role="status">
@@ -220,7 +212,8 @@
           </div>
           <div class="retrato-info">
             <strong>Foto del jugador</strong>
-            <p class="ayuda">Se saca sola de la foto del documento. Si no sale bien, tómala o súbela tú.</p>
+            <p id="ret-ayuda" class="ayuda">Se saca sola del documento. Si no sale bien, tómala o súbela tú.</p>
+            <div id="ret-nota" class="ret-nota" hidden><p></p><button id="ret-aceptar" type="button" class="btn texto peq">Se ve bien</button></div>
             <div class="foto-acciones">
               <label class="btn secundario peq">Tomar foto<input id="ret-cam" type="file" accept="image/*" capture="user" hidden></label>
               <label class="btn texto peq">Galería<input id="ret-gal" type="file" accept="image/*" hidden></label>
@@ -240,6 +233,7 @@
             </label>
             <button id="f-equipo-nuevo" type="button" class="btn secundario">Nuevo equipo</button>
           </div>
+          <p id="f-equipo-nota" class="ayuda" hidden></p>
         </section>
 
         <!-- Datos -->
@@ -255,8 +249,22 @@
               <input id="f-apellidos" name="apellidos" autocomplete="off">
             </label>
             <label class="campo">
+              <span>Número de DUI</span>
+              <input id="f-dui" name="dui" inputmode="numeric" placeholder="00000000-0" autocomplete="off">
+              <small id="dui-ayuda" class="campo-ayuda"></small>
+            </label>
+            <label class="campo">
               <span>Fecha de nacimiento</span>
               <input id="f-nacimiento" name="fechaNacimiento" type="date">
+              <small id="edad-ayuda" class="campo-ayuda"></small>
+            </label>
+            <label class="campo">
+              <span>N.º de inscripción</span>
+              <input id="f-inscripcion" name="inscripcion" inputmode="numeric" maxlength="12" autocomplete="off">
+            </label>
+            <label class="campo">
+              <span>Se inscribe como</span>
+              <select id="f-funcion" name="funcion"><option value="jugador">Jugador</option><option value="representante">Representante (no juega)</option></select>
             </label>
             <label class="campo">
               <span>Teléfono</span>
@@ -275,6 +283,10 @@
             <label class="campo">
               <span>N.º de camiseta</span>
               <input id="f-camiseta" name="camiseta" inputmode="numeric" maxlength="3" autocomplete="off">
+            </label>
+            <label class="campo">
+              <span>Número de carnet anterior</span>
+              <input id="f-carnet" name="carnet" autocomplete="off">
             </label>
             <label class="campo ancho">
               <span>Notas</span>
@@ -318,19 +330,37 @@
   <!-- Imprimir planilla -->
   <dialog id="dlg-planilla" class="cuadro">
     <form id="form-planilla" method="dialog">
-      <h2>Imprimir planilla</h2>
-      <p class="ayuda">Una hoja con los jugadores del equipo, lista para imprimir o guardar como PDF.</p>
+      <h2>Hoja de inscripción</h2>
+      <p class="ayuda">Los inscritos del equipo, con un espacio amplio para que cada quien firme.</p>
       <label class="campo">
         <span>Equipo</span>
         <select id="pl-equipo"></select>
       </label>
       <label class="check"><input id="pl-fotos" type="checkbox" checked><span>Incluir fotos</span></label>
-      <label class="check"><input id="pl-firma" type="checkbox" checked><span>Columna para firma</span></label>
+      <label class="check"><input id="pl-firma" type="checkbox" checked><span>Espacio para firma</span></label>
+      <label class="check"><input id="pl-blancos" type="checkbox" checked><span>Renglones en blanco hasta completar el cupo</span></label>
       <label class="check"><input id="pl-telefono" type="checkbox"><span>Incluir teléfono</span></label>
       <p id="pl-resumen" class="ayuda"></p>
       <div class="cuadro-pie">
         <button type="button" class="btn secundario" data-cerrar>Cancelar</button>
         <button type="submit" id="pl-imprimir" class="btn primario">Imprimir o guardar PDF</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Acta de cambios -->
+  <dialog id="dlg-acta" class="cuadro">
+    <form id="form-acta" method="dialog">
+      <h2>Acta de cambios</h2>
+      <p class="ayuda">Quiénes entraron y quiénes salieron de cada equipo en esas fechas.</p>
+      <div class="eq-colores">
+        <label class="campo"><span>Desde</span><input id="ac-desde" type="date" required></label>
+        <label class="campo"><span>Hasta</span><input id="ac-hasta" type="date" required></label>
+      </div>
+      <p id="ac-resumen" class="ayuda" role="status"></p>
+      <div class="cuadro-pie">
+        <button type="button" class="btn secundario" data-cerrar>Cancelar</button>
+        <button type="submit" id="ac-imprimir" class="btn primario">Imprimir o guardar PDF</button>
       </div>
     </form>
   </dialog>
@@ -342,6 +372,21 @@
       <button type="button" class="btn texto" data-cerrar>Cerrar</button>
     </header>
     <div class="hoja-cuerpo">
+      <section class="bloque" aria-label="Torneo">
+        <h3>Torneo</h3>
+        <p class="ayuda">Nombre, edad mínima, jugadores por equipo y lo que va en el carnet: logos, sello y firma.</p>
+        <button id="btn-torneo" type="button" class="btn secundario">Ajustes del torneo</button>
+      </section>
+
+      <section class="bloque" aria-label="Pasar datos">
+        <h3>Pasar datos del sistema anterior</h3>
+        <p class="ayuda">Primero importa la tabla de jugadores. Después sube las fotos de las fichas: la app las une a cada jugador por el número de inscripción o el DUI.</p>
+        <div class="fila-botones">
+          <button id="btn-importar" type="button" class="btn secundario">Importar de Excel</button>
+          <button id="btn-lote" type="button" class="btn secundario">Subir fichas en lote</button>
+        </div>
+      </section>
+
       <section class="bloque" aria-label="Usuarios autorizados">
         <h3>Usuarios autorizados</h3>
         <p class="ayuda">Quien esté en esta lista puede entrar a la app. Los <strong>administradores</strong> además pueden agregar a más personas, nombrar administradores, ver el historial y descargar respaldos.</p>
@@ -390,7 +435,7 @@
       <button type="button" class="btn texto" data-cerrar>Cerrar</button>
     </header>
     <div class="hoja-cuerpo">
-      <p class="ayuda">Los colores de cada equipo salen en sus carnets.</p>
+      <label class="campo"><span>Buscar equipo</span><input id="eq-buscar" type="search" placeholder="Nombre o número" autocomplete="off"></label>
       <p id="equipos-vacio" class="ayuda" hidden>Todavía no hay equipos. Crea el primero.</p>
       <ul id="lista-de-equipos" class="equipos"></ul>
     </div>
@@ -406,31 +451,40 @@
       <button type="button" class="btn texto" data-cerrar>Cerrar</button>
     </header>
     <div class="hoja-cuerpo">
+      <p id="ca-estado" class="aviso info con-boton" role="status" hidden></p>
+      <section class="bloque" aria-label="Pendientes de imprimir">
+        <h3>Pendientes de imprimir</h3>
+        <p id="ca-pendientes" class="ayuda"></p>
+        <div class="ca-todos">
+          <button id="ca-pend-pdf" type="button" class="btn primario">Descargar PDF</button>
+          <button id="ca-pend-imprimir" type="button" class="btn secundario">Imprimir</button>
+        </div>
+      </section>
+
+      <section class="bloque" aria-label="Papel">
+        <h3>Papel</h3>
+        <label class="campo"><span>Tamaño de la hoja</span>
+          <select id="ca-papel"><option value="tabloide">Tabloide 11 × 17 pulgadas (20 por hoja)</option><option value="carta">Carta (9 por hoja)</option><option value="oficio">Oficio 21.6 × 33 cm (9 por hoja)</option><option value="a4">A4 (8 por hoja)</option></select>
+        </label>
+        <div>
+          <label class="check"><input id="ca-reverso" type="checkbox" checked><span>Con reverso (amonestaciones y expulsiones)</span></label>
+          <label class="check"><input id="ca-juntar" type="checkbox"><span>Juntar equipos en la misma hoja para gastar menos papel</span></label>
+        </div>
+        <p id="ca-ayuda" class="ayuda"></p>
+      </section>
+
       <section class="bloque" aria-label="Todos los equipos">
         <h3>Todos los equipos</h3>
         <p id="ca-total" class="ayuda"></p>
         <div class="ca-todos">
-          <button id="ca-todos-pdf" type="button" class="btn primario">Descargar PDF</button>
-          <button id="ca-todos-imprimir" type="button" class="btn secundario">Imprimir todos</button>
+          <button id="ca-todos-pdf" type="button" class="btn secundario">Descargar PDF</button>
+          <button id="ca-todos-imprimir" type="button" class="btn secundario">Imprimir</button>
         </div>
-        <p id="ca-estado" class="aviso info" role="status" hidden></p>
       </section>
 
       <section class="bloque" aria-label="Por equipo">
         <h3>Por equipo</h3>
         <ul id="ca-equipos" class="ca-equipos"></ul>
-      </section>
-
-      <section class="bloque" aria-label="Datos del carnet">
-        <h3>Datos del carnet</h3>
-        <div class="campos">
-          <label class="campo"><span>Liga o torneo (opcional)</span><input id="ca-liga" maxlength="40" autocomplete="off"></label>
-          <label class="campo"><span>Temporada (opcional)</span><input id="ca-temporada" maxlength="16" autocomplete="off"></label>
-          <label class="campo"><span>Papel</span>
-            <select id="ca-papel"><option value="carta">Carta (3 por hoja)</option><option value="oficio">Oficio 21.6 × 33 cm (4 por hoja)</option><option value="a4">A4 (4 por hoja)</option></select>
-          </label>
-        </div>
-        <p id="ca-ayuda" class="ayuda"></p>
       </section>
     </div>
   </dialog>
@@ -439,7 +493,7 @@
   <dialog id="dlg-carnet" class="cuadro">
     <h2>Carnet del jugador</h2>
     <div id="cu-vista" class="cu-vista"></div>
-    <p id="cu-estado" class="aviso info" role="status" hidden></p>
+    <p id="cu-estado" class="aviso info con-boton" role="status" hidden></p>
     <div class="cu-botones">
       <button id="cu-pdf" type="button" class="btn primario">Descargar PDF</button>
       <button id="cu-imprimir" type="button" class="btn secundario">Imprimir</button>
@@ -457,6 +511,12 @@
         <input id="eq-nombre" maxlength="60" autocomplete="off" required>
       </label>
       <div class="eq-colores">
+        <label class="campo"><span>Número</span><input id="eq-numero" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+        <label class="campo"><span>Categoría</span><input id="eq-categoria" maxlength="30" autocomplete="off"></label>
+        <label class="campo"><span>Representante</span><input id="eq-representante" maxlength="80" autocomplete="off"></label>
+        <label class="campo"><span>Teléfono</span><input id="eq-telefono" type="tel" maxlength="30" autocomplete="off"></label>
+      </div>
+      <div class="eq-colores">
         <label class="campo"><span>Color principal</span><input id="eq-color1" type="color"></label>
         <label class="campo"><span>Segundo color</span><input id="eq-color2" type="color"></label>
       </div>
@@ -466,6 +526,132 @@
         <button type="submit" id="eq-guardar" class="btn primario">Guardar equipo</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Plantilla de un equipo: quién está inscrito, altas, bajas y cambios -->
+  <dialog id="dlg-plantilla" class="hoja">
+    <header class="hoja-cab">
+      <h2 id="pt-titulo">Plantilla</h2>
+      <button type="button" class="btn texto" data-cerrar>Cerrar</button>
+    </header>
+    <div class="hoja-cuerpo">
+      <div class="pt-resumen">
+        <p id="pt-cupo" class="pt-cupo" role="status"></p>
+        <p id="pt-datos" class="ayuda"></p>
+      </div>
+
+      <section class="bloque" aria-label="Inscribir jugadores">
+        <h3 id="pt-agregar">Inscribir jugadores</h3>
+        <div id="pt-cambio" class="aviso info con-boton" hidden></div>
+        <label class="campo"><span>Código o nombre</span><input id="pt-buscar" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="QC017"></label>
+        <p id="pt-ayuda" class="ayuda">También puedes pegar una lista de códigos.</p>
+        <ul id="pt-resultados" class="pt-lista"></ul>
+      </section>
+
+      <section class="bloque" aria-label="Inscritos">
+        <h3>Inscritos</h3>
+        <p id="pt-vacio" class="ayuda" hidden>Todavía no hay nadie inscrito en este equipo.</p>
+        <ul id="pt-inscritos" class="pt-lista"></ul>
+      </section>
+      <section id="pt-sec-bajas" class="bloque" aria-label="De baja">
+        <h3>De baja</h3>
+        <p class="ayuda">Solo pueden volver a este equipo. Un administrador puede liberarlos para que entren a otro.</p>
+        <ul id="pt-bajas" class="pt-lista"></ul>
+      </section>
+    </div>
+    <footer class="hoja-pie pt-pie">
+      <button id="pt-codigos" type="button" class="btn secundario">Enviar códigos</button>
+      <button id="pt-hoja" type="button" class="btn secundario">Hoja de inscripción</button>
+    </footer>
+  </dialog>
+
+  <!-- Ajustes del torneo (solo administradores) -->
+  <dialog id="dlg-torneo" class="hoja">
+    <form id="form-torneo" novalidate>
+      <header class="hoja-cab">
+        <h2>Ajustes del torneo</h2>
+        <button type="button" class="btn texto" data-cerrar>Cerrar</button>
+      </header>
+      <div class="hoja-cuerpo">
+        <section class="bloque" aria-label="Reglas">
+          <h3>Reglas</h3>
+          <div class="campos">
+            <label class="campo"><span>Edad mínima (años cumplidos)</span><input name="edadMinima" type="number" inputmode="numeric" min="0" max="99" required></label>
+            <label class="campo"><span>Jugadores por equipo</span><input name="cupo" type="number" inputmode="numeric" min="1" max="99" required></label>
+          </div>
+        </section>
+        <section class="bloque" aria-label="Datos del carnet">
+          <h3>Datos del carnet</h3>
+          <div class="campos">
+            <label class="campo ancho"><span>Nombre del torneo</span><input name="torneo" maxlength="70" autocomplete="off"></label>
+            <label class="campo"><span>Deporte</span><input name="deporte" maxlength="30" autocomplete="off"></label>
+            <label class="campo"><span>Categoría</span><input name="categoria" maxlength="30" autocomplete="off"></label>
+            <label class="campo"><span>Lugar</span><input name="lugar" maxlength="40" autocomplete="off"></label>
+            <label class="campo"><span>Temporada</span><input name="temporada" maxlength="20" autocomplete="off"></label>
+            <label class="campo ancho"><span>Quién autoriza (nombre o cargo)</span><input name="autoriza" maxlength="50" autocomplete="off"></label>
+          </div>
+        </section>
+        <section class="bloque" aria-label="Imágenes del carnet">
+          <h3>Imágenes del carnet</h3>
+          <p class="ayuda">Mejor en PNG con fondo transparente. Si no subes un sello, la app imprime uno con el nombre del torneo y el código de cada jugador.</p>
+          <div id="to-imagenes" class="to-imagenes"></div>
+        </section>
+        <p id="to-error" class="aviso error" role="alert" hidden></p>
+      </div>
+      <footer class="hoja-pie">
+        <button type="button" class="btn secundario" data-cerrar>Cancelar</button>
+        <button type="submit" id="to-guardar" class="btn primario">Guardar ajustes</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Importar jugadores de una tabla (solo administradores) -->
+  <dialog id="dlg-importar" class="hoja">
+    <header class="hoja-cab">
+      <h2>Importar jugadores</h2>
+      <button type="button" class="btn texto" data-cerrar>Cerrar</button>
+    </header>
+    <div class="hoja-cuerpo">
+      <section class="bloque" aria-label="Tabla">
+        <h3>1. La tabla</h3>
+        <p class="ayuda">Un archivo de Excel (.xlsx) o CSV, o las celdas copiadas y pegadas. La primera fila debe tener los títulos: Nombre, DUI, Fecha de nacimiento, Equipo…</p>
+        <label class="btn secundario">Elegir archivo<input id="im-archivo" type="file" accept=".xlsx,.csv,.txt,.tsv" hidden></label>
+        <label class="campo"><span>O pega aquí las celdas</span><textarea id="im-texto" rows="3"></textarea></label>
+        <p id="im-error" class="aviso error" role="alert" hidden></p>
+      </section>
+      <section id="im-paso2" class="bloque" aria-label="Columnas" hidden>
+        <h3>2. Qué hay en cada columna</h3>
+        <div id="im-columnas" class="campos"></div>
+        <div class="campos">
+          <label class="campo"><span>El nombre completo viene como</span><select id="im-orden"><option value="nombres">Nombres y apellidos</option><option value="apellidos">Apellidos y nombres</option></select></label>
+          <label class="campo"><span>Las fechas vienen como</span><select id="im-fechas"><option value="dma">Día, mes, año</option><option value="mda">Mes, día, año</option></select></label>
+        </div>
+        <label class="check"><input id="im-inscribir" type="checkbox" checked><span>Inscribir a cada jugador en su equipo</span></label>
+        <p class="ayuda">Si no cumple la edad o el equipo ya está lleno, se guarda sin equipo y su equipo anterior queda en las notas.</p>
+      </section>
+      <section id="im-paso3" class="bloque" aria-label="Resultado" hidden>
+        <h3>3. Revisa y guarda</h3>
+        <p id="im-resumen" class="aviso info" role="status"></p>
+        <div class="im-tabla"><table id="im-muestra"></table></div>
+        <details id="im-detalles"><summary></summary><ul></ul></details>
+      </section>
+    </div>
+    <footer class="hoja-pie"><button id="im-guardar" type="button" class="btn primario" disabled>Importar</button></footer>
+  </dialog>
+
+  <!-- Fotos de fichas en lote (solo administradores) -->
+  <dialog id="dlg-lote" class="hoja">
+    <header class="hoja-cab">
+      <h2>Subir fichas en lote</h2>
+      <button type="button" class="btn texto" data-cerrar>Cerrar</button>
+    </header>
+    <div class="hoja-cuerpo">
+      <p class="ayuda">Elige hasta 40 fotos o escaneos de fichas, una ficha por imagen. La app busca de quién es cada una y saca su foto. No se guarda nada hasta que lo revises.</p>
+      <label class="btn secundario">Elegir fotos<input id="lo-archivos" type="file" accept="image/*" multiple hidden></label>
+      <p id="lo-estado" class="aviso info" role="status" hidden></p>
+      <ul id="lo-lista" class="pt-lista"></ul>
+    </div>
+    <footer class="hoja-pie"><button id="lo-guardar" type="button" class="btn primario" disabled>Guardar</button></footer>
   </dialog>
 
   <!-- Historial de cambios (solo administradores) -->
@@ -478,7 +664,7 @@
       <div id="hi-filtros" class="hist-filtros">
         <label class="campo"><span>Buscar</span><input id="hi-buscar" type="search" placeholder="Correo o jugador" autocomplete="off"></label>
         <label class="campo"><span>Mostrar</span>
-          <select id="hi-tipo"><option value="">Todo</option><option value="jugador">Jugadores</option><option value="usuario">Usuarios</option><option value="equipo">Equipos</option></select>
+          <select id="hi-tipo"><option value="">Todo</option><option value="jugador">Jugadores</option><option value="usuario">Usuarios</option><option value="equipo">Equipos</option><option value="torneo">Torneo</option></select>
         </label>
       </div>
       <p id="hi-vacio" class="ayuda" hidden></p>

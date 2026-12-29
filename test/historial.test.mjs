@@ -10,8 +10,8 @@ assert.deepEqual(compararJugador(ana, { ...ana, equipo: 'Águilas', fechaNacimie
   { campo: 'Nacimiento', antes: '14/06/2001', despues: '14/06/2002' },
   { campo: 'Equipo', antes: 'Tigres', despues: 'Águilas' },
 ]);
-const conFotos = compararJugador(ana, { ...ana, foto: 'B' }, { dui_frente: 'data:SECRETO', carnet_frente: null });
-assert.deepEqual(conFotos.map((c) => `${c.campo}: ${c.despues}`), ['Foto del jugador: cambiada', 'Foto DUI frente: agregada o cambiada', 'Foto carnet frente: quitada']);
+const conFotos = compararJugador(ana, { ...ana }, { retrato: 'data:X', dui_frente: 'data:SECRETO', carnet_frente: null });
+assert.deepEqual(conFotos.map((c) => `${c.campo}: ${c.despues}`), ['Foto del jugador: agregada o cambiada', 'Foto DUI frente: agregada o cambiada', 'Foto carnet frente: quitada']);
 assert.ok(!JSON.stringify(conFotos).includes('SECRETO'), 'las fotos no se copian al historial');
 assert.deepEqual(compararJugador(null, { nombres: 'Leo', apellidos: '', foto: '' }), [{ campo: 'Nombres', antes: '', despues: 'Leo' }]);
 assert.ok(compararJugador(ana, null).some((c) => c.campo === 'DUI' && c.antes === '05482135-1' && c.despues === ''));

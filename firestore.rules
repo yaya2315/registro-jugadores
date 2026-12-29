@@ -52,16 +52,26 @@ service cloud.firestore {
       allow delete: if esAdmin() && correoActual() != correo;
     }
 
-    // "Llaves" que impiden registrar dos veces el mismo DUI o carnet: documentos/dui_054821351 -> { jugadorId }.
+    // Ajustes del torneo: nombre, edad mínima, jugadores por equipo, logos, sello y firma del carnet.
+    match /ajustes/{doc} {
+      allow read: if esAutorizado();
+      allow create, update: if esAdmin()
+        && request.resource.data.torneo is string && request.resource.data.torneo.size() <= 200
+        && request.resource.data.edadMinima is int && request.resource.data.edadMinima >= 0 && request.resource.data.edadMinima <= 99
+        && request.resource.data.cupo is int && request.resource.data.cupo >= 1 && request.resource.data.cupo <= 99;
+    }
+
+    // "Llaves" que impiden registrar dos veces el mismo DUI o carnet, o repetir un código: documentos/dui_054821351 -> { jugadorId }.
     // Se pueden crear y borrar, pero NO actualizar: si la llave ya existe, crear otra igual falla, y
     // como la app la escribe en la misma transacción que el jugador, no queda ningún duplicado.
     match /documentos/{llave} {
       allow read: if esAutorizado();
       allow create: if esAutorizado() && request.resource.data.jugadorId is string;
-      allow delete: if esAutorizado();
+      // El código de un jugador borrado queda ocupado: así nunca lo hereda otra persona.
+      allow delete: if esAutorizado() && !llave.matches('codigo_.*');
     }
 
-    // Equipos: nombre, dos colores (#rrggbb) y diseño de la camiseta.
+    // Equipos: nombre, dos colores (#rrggbb), número, categoría y representante.
     match /equipos/{equipoId} {
       allow read, delete: if esAutorizado();
       allow create, update: if esAutorizado()
@@ -84,8 +94,8 @@ service cloud.firestore {
         && request.resource.data.correo == correoActual()
         && request.resource.data.cuando == request.time
         && request.resource.data.accion in ['crear', 'editar', 'eliminar']
-        && request.resource.data.tipo in ['jugador', 'equipo', 'usuario']
-        && (request.resource.data.tipo != 'usuario' || esAdmin())
+        && request.resource.data.tipo in ['jugador', 'equipo', 'usuario', 'torneo']
+        && (!(request.resource.data.tipo in ['usuario', 'torneo']) || esAdmin())
         && request.resource.data.objetivoId is string
         && request.resource.data.nombre is string
         && request.resource.data.cambios is list;
@@ -94,7 +104,7 @@ service cloud.firestore {
     match /players/{playerId} {
       allow read, write: if esAutorizado();
 
-      // Fotos comprimidas (documentos)
+      // Fotos comprimidas: la del jugador, la ficha y los documentos
       match /fotos/{clave} {
         allow read, write: if esAutorizado();
       }

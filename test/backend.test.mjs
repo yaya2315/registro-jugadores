@@ -26,6 +26,12 @@ function baseSimulada() {
     },
     serverTimestamp: () => TS,
     deleteField: () => BORRAR,
+    writeBatch() {
+      const escrituras = [];
+      const lote = { set: (r, d) => { escrituras.push((tx) => tx.set(r, d)); return lote; }, update: (r, d) => { escrituras.push((tx) => tx.update(r, d)); return lote; }, delete: (r) => { escrituras.push((tx) => tx.delete(r)); return lote; } };
+      lote.commit = () => F.runTransaction(null, async (tx) => escrituras.forEach((f) => f(tx)));
+      return lote;
+    },
     runTransaction(_db, fn) {
       const intento = turno.then(async () => {
         const escrituras = [];
@@ -78,7 +84,7 @@ const api = await crear({
 
 const crearId = async (args) => (await api.guardar(args)).id;
 const jugadores = () => [...datos.keys()].filter((k) => /^players\/[^/]+$/.test(k));
-const llaves = () => [...datos.keys()].filter((k) => k.startsWith('documentos/')).sort();
+const llaves = () => [...datos.keys()].filter((k) => /^documentos\/(dui|carnet)_/.test(k)).sort();
 const rechaza = async (promesa, tipo) => {
   await assert.rejects(promesa, (e) => e.code === 'repetido' && (!tipo || e.tipo === tipo));
 };
@@ -156,4 +162,46 @@ assert.ok(!datos.has(`players/${r12.id}`));
 estado.sinReglasDeDocumentos = false;
 assert.equal((await api.guardar({ datos: { nombres: 'Con reglas', dui: '66666666-6' }, fotos: {}, usuario: 'u' })).sinLlaves, false);
 
-console.log('backend: todas las pruebas pasaron (12 casos)');
+// 13) Código único: iniciales y número siguiente; no cambia al editar y no se reutiliza al borrar
+const ficha = async (args) => datos.get(`players/${await crearId({ fotos: {}, usuario: 'u', ...args })}`);
+assert.equal((await ficha({ datos: { nombres: 'José', apellidos: 'Quijano Castro' } })).codigo, 'QC001');
+const idQ = await crearId({ datos: { nombres: 'Raúl', apellidos: 'Quinteros Cea' }, fotos: {}, usuario: 'u', codigoDesde: 2 });
+assert.equal(datos.get(`players/${idQ}`).codigo, 'QC002');
+await api.guardar({ id: idQ, datos: { nombres: 'Raúl', apellidos: 'Zelaya' }, fotos: {}, usuario: 'u' });
+assert.equal(datos.get(`players/${idQ}`).codigo, 'QC002');
+await api.eliminar(idQ);
+assert.equal((await ficha({ datos: { nombres: 'X', apellidos: 'Quijano Cruz' }, codigoDesde: 1 })).codigo, 'QC003');
+const [c1, c2] = await Promise.all(['A', 'B'].map((n) => ficha({ datos: { nombres: n, apellidos: 'Mena Ruiz' } }))); // a la vez
+assert.deepEqual([c1.codigo, c2.codigo].sort(), ['MR001', 'MR002']);
+
+// 14) Al registrar queda inscrito; corregir la ficha no lo saca ni lo reinscribe
+const idE = await crearId({ datos: { nombres: 'Eva', apellidos: 'Paz', equipo: 'Amigos' }, fotos: {}, usuario: 'u' });
+const eva = () => datos.get(`players/${idE}`);
+assert.equal(eva().estado, 'activo');
+await api.mover([{ id: idE, antes: eva(), equipo: 'Amigos', estado: 'baja' }], 'u');
+await api.guardar({ id: idE, datos: { nombres: 'Eva María', apellidos: 'Paz', equipo: 'Amigos' }, fotos: {}, usuario: 'u' });
+assert.equal(eva().estado, 'baja');
+
+// 15) Cambio: uno sale y otro entra, los dos o ninguno
+const idF = await crearId({ datos: { nombres: 'Fito', apellidos: 'Gil', equipo: 'Amigos' }, fotos: {}, usuario: 'u' });
+const viejo = { ...datos.get(`players/${idF}`) };
+await api.mover([{ id: idF, antes: viejo, equipo: 'Amigos', estado: 'baja' }, { id: idE, antes: eva(), equipo: 'Amigos', estado: 'activo' }], 'u');
+assert.deepEqual([datos.get(`players/${idF}`).estado, eva().estado], ['baja', 'activo']);
+await assert.rejects(api.mover([{ id: idE, antes: eva(), equipo: 'Amigos', estado: 'baja' }, { id: idF, antes: viejo, equipo: '', estado: '' }], 'u'), (e) => e.code === 'cambio');
+assert.equal(eva().estado, 'activo', 'si uno falla no se mueve ninguno');
+
+// 16) Foto antigua dentro de la ficha: pasa a su lugar y no se anota como cambio
+datos.set('players/legado2', { nombres: 'Ana', foto: 'data:f' });
+await api.guardar({ id: 'legado2', datos: { nombres: 'Ana', fotoV: 'a' }, fotos: { retrato: 'data:f' }, usuario: 'u' });
+assert.equal('foto' in datos.get('players/legado2'), false);
+assert.equal(datos.get('players/legado2/fotos/retrato').data, 'data:f');
+
+// 17) Importar: en tandas; si algo ya existía, entra el resto y se dice cuál no
+const imp = Array.from({ length: 130 }, (_, i) => ({ nombres: `N${i}`, apellidos: 'Import Uno', codigo: `IU${String(i + 1).padStart(3, '0')}`, dui: '', equipo: i % 2 ? 'Amigos' : '', estado: i % 2 ? 'activo' : '' }));
+imp[5].dui = '66666666-6'; // ya es de otro
+const r17 = await api.importar(imp, 'u');
+assert.deepEqual([r17.guardados, r17.fallidos.length, r17.fallidos[0].datos.nombres], [129, 1, 'N5']);
+const nuevos = [...datos].filter(([k, v]) => /^players\/[^/]+$/.test(k) && v.apellidos === 'Import Uno').map(([, v]) => v);
+assert.equal(new Set(nuevos.map((p) => p.codigo)).size, 129);
+
+console.log('backend: todas las pruebas pasaron (17 casos)');

@@ -2,15 +2,17 @@
 //
 // Colecciones:
 //   allowed/{correo}                         correos autorizados (solo desde la consola de Firebase)
-//   players/{id}                             datos del jugador (incluye "foto", el retrato 3:4)
-//   players/{id}/fotos/{clave}               fotos de documentos: dui_frente, dui_reverso,
+//   ajustes/torneo                           nombre del torneo, reglas, logos, sello y firma del carnet
+//   players/{id}                             datos del jugador, sin fotos
+//   players/{id}/fotos/{clave}               fotos: retrato, ficha_frente, dui_frente, dui_reverso,
 //                                            carnet_frente, carnet_reverso  ->  { data: dataURL }
 //                                            (frente / reverso: formato anterior, se sigue leyendo)
 
 import { firebaseConfig } from './firebase-config.js';
 import { crearConexion } from './conexion.js';
 import { claveDocumento } from './parser.js';
-import { compararEquipo, compararJugador, rol } from './historial.js';
+import { compararAjustes, compararEquipo, compararEstado, compararJugador, rol } from './historial.js';
+import { armarCodigo, estadoDe, mismoEquipo, prefijoCodigo, transicion } from './reglas.js';
 import { nombreCompleto } from './util.js';
 
 const TIPOS = ['dui', 'carnet'];
@@ -23,7 +25,10 @@ export function errorRepetido(tipo, jugadorId) {
 const VERSION = '10.14.1';
 const BASE = `https://www.gstatic.com/firebasejs/${VERSION}`;
 
-export const CLAVES_FOTO = ['dui_frente', 'dui_reverso', 'carnet_frente', 'carnet_reverso'];
+/** El jugador cambió mientras se hacía un movimiento de equipo. */
+export const errorCambio = () => Object.assign(new Error('El jugador cambió'), { code: 'cambio' });
+
+export const CLAVES_FOTO = ['ficha_frente', 'dui_frente', 'dui_reverso', 'carnet_frente', 'carnet_reverso'];
 const CLAVES_ANTIGUAS = ['frente', 'reverso'];
 
 /** @param {{sdk?: {app: object, auth: object, firestore: object}}} [opciones]  `sdk` solo se usa en las pruebas */
@@ -80,6 +85,14 @@ export async function crear({ sdk } = {}) {
   // como se escribe dentro de la misma transacción que el jugador, el DUI/carnet queda único
   // aunque dos personas escaneen al mismo jugador al mismo tiempo.
   const refLlave = (tipo, clave) => F.doc(db, 'documentos', `${tipo}_${clave}`);
+  // El código también tiene su llave (documentos/codigo_QC017), pero esa no se borra: un código no se vuelve a usar.
+  const buscarCodigo = async (tx, datos, desde) => {
+    const prefijo = prefijoCodigo(datos);
+    for (let n = Math.max(1, desde); ; n++) {
+      const ref = refLlave('codigo', armarCodigo(prefijo, n));
+      if (!(await tx.get(ref)).exists()) return { ref, codigo: armarCodigo(prefijo, n) };
+    }
+  };
   const clavesDe = (d) => ({ dui: claveDocumento('dui', d.dui), carnet: claveDocumento('carnet', d.carnet) });
 
   return {
@@ -165,10 +178,10 @@ export async function crear({ sdk } = {}) {
     },
 
     /**
-     * @param {{id?: string, datos: object, fotos: Record<string,string|null>, usuario: string, borrarAntiguas?: boolean}} p
-     *   fotos: clave -> dataURL (guardar) o null (borrar)
+     * @param {{id?: string, datos: object, fotos: Record<string,string|null>, usuario: string, borrarAntiguas?: boolean, codigoDesde?: number}} p
+     *   fotos: clave -> dataURL (guardar) o null (borrar) · codigoDesde: primer número a probar para el código
      */
-    async guardar({ id, datos, fotos, usuario, borrarAntiguas }) {
+    async guardar({ id, datos, fotos, usuario, borrarAntiguas, codigoDesde = 1 }) {
       const ref = id ? F.doc(db, 'players', id) : F.doc(F.collection(db, 'players'));
       const nuevas = clavesDe(datos);
 
@@ -195,11 +208,17 @@ export async function crear({ sdk } = {}) {
             }
           }
 
+          const antes = previo?.exists() ? previo.data() : null;
+          const { alta, ...lugar } = transicion(antes, datos.equipo);
+          const codigo = antes?.codigo ? null : conLlaves ? await buscarCodigo(tx, datos, codigoDesde) : { codigo: armarCodigo(prefijoCodigo(datos), codigoDesde) };
+          const propios = { ...lugar, ...(alta ? { inscritoEn: F.serverTimestamp() } : {}), ...(codigo ? { codigo: codigo.codigo } : {}) };
+
           // 3) Escrituras: jugador, llaves nuevas, llaves viejas ya sin uso y fotos
+          if (codigo?.ref) tx.set(codigo.ref, { jugadorId: ref.id, tipo: 'codigo', creadoEn: F.serverTimestamp() });
           if (id) {
-            tx.update(ref, { ...datos, miniatura: F.deleteField(), actualizadoEn: F.serverTimestamp(), actualizadoPor: usuario });
+            tx.update(ref, { ...datos, ...propios, ...('retrato' in fotos ? { foto: F.deleteField() } : {}), miniatura: F.deleteField(), actualizadoEn: F.serverTimestamp(), actualizadoPor: usuario });
           } else {
-            tx.set(ref, { ...datos, creadoEn: F.serverTimestamp(), creadoPor: usuario });
+            tx.set(ref, { ...datos, ...propios, creadoEn: F.serverTimestamp(), creadoPor: usuario });
           }
           if (conLlaves) {
             for (const tipo of TIPOS) {
@@ -222,7 +241,9 @@ export async function crear({ sdk } = {}) {
           if (borrarAntiguas) for (const c of CLAVES_ANTIGUAS) tx.delete(refFoto(ref.id, c));
 
           // 4) Quién lo hizo y qué cambió (guardar sin cambiar nada no se anota)
-          const cambios = compararJugador(previo?.exists() ? previo.data() : null, datos, fotos);
+          const anotadas = { ...fotos };
+          if (antes?.foto && fotos.retrato === antes.foto) delete anotadas.retrato; // solo se mudó de lugar
+          const cambios = compararJugador(antes, { ...datos, ...(codigo ? { codigo: codigo.codigo } : {}) }, anotadas);
           if (historial && cambios.length) anotar(tx, { accion: id ? 'editar' : 'crear', tipo: 'jugador', objetivoId: ref.id, nombre: nombreCompleto(datos), cambios });
         }),
       );
@@ -243,7 +264,7 @@ export async function crear({ sdk } = {}) {
           }
           // Se libera el DUI/carnet para poder registrarlo de nuevo, pero solo si la llave era de este jugador.
           for (const l of llaves) if (l.snap.exists() && l.snap.data().jugadorId === id) tx.delete(l.ref);
-          for (const c of [...CLAVES_FOTO, ...CLAVES_ANTIGUAS]) tx.delete(refFoto(id, c));
+          for (const c of ['retrato', ...CLAVES_FOTO, ...CLAVES_ANTIGUAS]) tx.delete(refFoto(id, c));
           tx.delete(ref);
           if (historial && snap.exists()) {
             const p = snap.data();
@@ -253,20 +274,121 @@ export async function crear({ sdk } = {}) {
       );
     },
 
-    /* ---------- Equipos: nombre y colores ---------- */
+    /**
+     * Altas, bajas, reingresos y cambios de equipo, todos a la vez o ninguno (en un cambio, uno sale y otro entra).
+     * @param {{id: string, antes: object, equipo: string, estado: string}[]} movimientos  `antes`: el jugador como se
+     *   veía en pantalla; si otra persona ya lo movió, no se toca nada (code 'cambio')
+     */
+    async mover(movimientos, usuario) {
+      await conReglasAnteriores(MODOS_SIMPLES, ({ historial }) =>
+        F.runTransaction(db, async (tx) => {
+          const refs = movimientos.map((m) => F.doc(db, 'players', m.id));
+          const previos = [];
+          for (const r of refs) previos.push(await tx.get(r));
+          movimientos.forEach((m, i) => {
+            const p = previos[i].exists() ? previos[i].data() : null;
+            if (!p || estadoDe(p) !== estadoDe(m.antes) || !mismoEquipo(p.equipo, m.antes.equipo)) throw errorCambio();
+          });
+          movimientos.forEach(({ equipo, estado }, i) => {
+            const p = previos[i].data();
+            tx.update(refs[i], { equipo, estado, [estado === 'activo' ? 'inscritoEn' : 'bajaEn']: F.serverTimestamp(), actualizadoEn: F.serverTimestamp(), actualizadoPor: usuario });
+            if (historial) anotar(tx, { accion: 'editar', tipo: 'jugador', objetivoId: refs[i].id, nombre: nombreCompleto(p), cambios: compararEstado(p, { ...p, equipo, estado }) });
+          });
+        }),
+      );
+    },
+
+    /** Anota que esos carnets ya se imprimieron: [{ id, huella }]. */
+    async marcarCarnets(lista) {
+      for (let i = 0; i < lista.length; i += 400) {
+        const lote = F.writeBatch(db);
+        for (const { id, huella } of lista.slice(i, i + 400)) lote.update(F.doc(db, 'players', id), { carnetDe: huella, carnetEn: F.serverTimestamp() });
+        await lote.commit();
+      }
+    },
+
+    /** Da su código a un jugador que se registró cuando no había. */
+    async ponerCodigo(p, desde, usuario) {
+      await conReglasAnteriores(MODOS_SIMPLES, ({ historial }) =>
+        F.runTransaction(db, async (tx) => {
+          const ref = F.doc(db, 'players', p.id);
+          const snap = await tx.get(ref);
+          if (!snap.exists() || snap.data().codigo) return;
+          const c = await buscarCodigo(tx, snap.data(), desde);
+          tx.set(c.ref, { jugadorId: p.id, tipo: 'codigo', creadoEn: F.serverTimestamp() });
+          tx.update(ref, { codigo: c.codigo, actualizadoPor: usuario });
+          if (historial) anotar(tx, { accion: 'editar', tipo: 'jugador', objetivoId: p.id, nombre: nombreCompleto(p), cambios: [{ campo: 'Código', antes: '', despues: c.codigo }] });
+        }),
+      );
+    },
+
+    /**
+     * Guarda muchos jugadores nuevos (datos ya con código, equipo y estado), en tandas.
+     * @returns {Promise<{guardados: number, fallidos: {datos: object, motivo: string}[]}>}
+     */
+    async importar(lista, usuario, progreso = () => {}) {
+      const TANDA = 100; // cada jugador son hasta 4 escrituras y Firestore admite 500 por lote
+      const fallidos = [];
+      let guardados = 0;
+      for (let i = 0; i < lista.length; i += TANDA) {
+        const parte = lista.slice(i, i + TANDA);
+        try {
+          await conReglasAnteriores(MODOS_SIMPLES, async ({ historial }) => {
+            const lote = F.writeBatch(db);
+            for (const datos of parte) {
+              const ref = F.doc(F.collection(db, 'players'));
+              lote.set(ref, { ...datos, ...(datos.estado ? { inscritoEn: F.serverTimestamp() } : {}), creadoEn: F.serverTimestamp(), creadoPor: usuario });
+              lote.set(refLlave('codigo', datos.codigo), { jugadorId: ref.id, tipo: 'codigo', creadoEn: F.serverTimestamp() });
+              for (const [tipo, clave] of Object.entries(clavesDe(datos))) if (clave) lote.set(refLlave(tipo, clave), { jugadorId: ref.id, tipo, creadoEn: F.serverTimestamp() });
+            }
+            if (historial) anotar(lote, { accion: 'crear', tipo: 'jugador', objetivoId: 'importacion', nombre: `${parte.length} jugadores importados`, cambios: [{ campo: 'Códigos', antes: '', despues: parte.map((d) => d.codigo).join(', ').slice(0, 300) }] });
+            await lote.commit();
+          });
+          guardados += parte.length;
+        } catch (e) {
+          if (e.code !== 'permission-denied') throw Object.assign(e, { guardados });
+          // Alguna llave ya existía (un DUI o un código de alguien borrado): se guardan de uno en uno
+          for (const { codigo, estado, ...datos } of parte) {
+            try {
+              await this.guardar({ datos, fotos: {}, usuario, codigoDesde: Number(codigo.slice(2)) });
+              guardados++;
+            } catch (e2) {
+              if (e2.code !== 'repetido') throw Object.assign(e2, { guardados });
+              fallidos.push({ datos, motivo: `Ese ${e2.tipo === 'dui' ? 'DUI' : 'carnet'} ya está registrado` });
+            }
+          }
+        }
+        progreso(Math.min(i + TANDA, lista.length), lista.length);
+      }
+      return { guardados, fallidos };
+    },
+
+    /* ---------- Ajustes del torneo ---------- */
+
+    escucharAjustes(cb, cbError) {
+      return enVivo(F.doc(db, 'ajustes', 'torneo'), {}, (snap) => cb(snap.exists() ? snap.data() : null), cbError);
+    },
+    async guardarAjustes(ajustes, antes) {
+      const lote = F.writeBatch(db);
+      lote.set(F.doc(db, 'ajustes', 'torneo'), { ...ajustes, actualizadoEn: F.serverTimestamp() });
+      anotar(lote, { accion: 'editar', tipo: 'torneo', objetivoId: 'torneo', nombre: 'los ajustes del torneo', cambios: compararAjustes(antes, ajustes) });
+      await lote.commit();
+    },
+
+    /* ---------- Equipos ---------- */
 
     escucharEquipos(cb, cbError) {
       return enVivo(F.collection(db, 'equipos'), {}, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), cbError);
     },
 
     /** Guarda el equipo y, si cambió de nombre, lo actualiza en sus jugadores (jugadoresIds). */
-    async guardarEquipo({ id, nombre, color1, color2, patron, jugadoresIds = [], antes = null }) {
+    async guardarEquipo({ id, nombre, color1, color2, patron = 'liso', numero = '', categoria = '', representante = '', telefono = '', jugadoresIds = [], antes = null }) {
       const ref = id ? F.doc(db, 'equipos', id) : F.doc(F.collection(db, 'equipos'));
-      const cambios = compararEquipo(antes, { nombre, color1, color2 }, jugadoresIds.length);
+      const cambios = compararEquipo(antes, { nombre, color1, color2, numero, categoria, representante, telefono }, jugadoresIds.length);
       // Firestore admite 500 escrituras por lote
       await conReglasAnteriores(MODOS_SIMPLES, async ({ historial }) => {
         const lote = F.writeBatch(db);
-        lote.set(ref, { nombre, color1, color2, patron, actualizadoEn: F.serverTimestamp() });
+        lote.set(ref, { nombre, color1, color2, patron, numero, categoria, representante, telefono, actualizadoEn: F.serverTimestamp() });
         for (const j of jugadoresIds.slice(0, 400)) lote.update(F.doc(db, 'players', j), { equipo: nombre });
         if (historial && cambios.length) anotar(lote, { accion: antes ? 'editar' : 'crear', tipo: 'equipo', objetivoId: ref.id, nombre, cambios });
         await lote.commit();
@@ -349,6 +471,12 @@ export async function crear({ sdk } = {}) {
       const asientos = snap.docs.map((d) => ({ id: d.id, ...d.data(), cuando: d.data().cuando?.toDate?.() ?? null }));
       if (objetivoId) asientos.sort((a, b) => (b.cuando ?? 0) - (a.cuando ?? 0));
       return { asientos, cursor: !objetivoId && snap.docs.length === TANDA ? snap.docs.at(-1) : null };
+    },
+
+    /** Foto del jugador (dataURL), o '' si no tiene. */
+    async cargarRetrato(id) {
+      const s = await conexion.leer(() => F.getDoc(refFoto(id, 'retrato')));
+      return s.exists() ? s.data().data : '';
     },
 
     /** @returns {Promise<Record<string,string>>} clave -> dataURL (solo las que existen) */

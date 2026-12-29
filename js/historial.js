@@ -5,12 +5,13 @@
 
 import { $, el, fechaHora, fechaLegible } from './util.js';
 import { normalizar } from './parser.js';
+import { ESTADOS, estadoDe } from './reglas.js';
 
 const CAMPOS = {
   nombres: 'Nombres', apellidos: 'Apellidos', dui: 'DUI', carnet: 'Carnet', fechaNacimiento: 'Nacimiento', equipo: 'Equipo',
-  posicion: 'Posición', camiseta: 'N.º de camiseta', telefono: 'Teléfono', notas: 'Notas',
+  codigo: 'Código', inscripcion: 'N.º de inscripción', funcion: 'Tipo', posicion: 'Posición', camiseta: 'N.º de camiseta', telefono: 'Teléfono', notas: 'Notas',
 };
-const FOTOS = { dui_frente: 'Foto DUI frente', dui_reverso: 'Foto DUI reverso', carnet_frente: 'Foto carnet frente', carnet_reverso: 'Foto carnet reverso' };
+const FOTOS = { retrato: 'Foto del jugador', ficha_frente: 'Foto de la ficha', dui_frente: 'Foto DUI frente', dui_reverso: 'Foto DUI reverso', carnet_frente: 'Foto carnet frente', carnet_reverso: 'Foto carnet reverso' };
 
 const corto = (v) => String(v ?? '').slice(0, 300);
 
@@ -28,18 +29,33 @@ export function compararJugador(antes, despues, fotos = {}) {
     const [x, y] = [ver(a[k]), ver(despues?.[k])];
     if (x !== y) cambios.push({ campo, antes: x, despues: y });
   }
-  if (despues && 'foto' in despues && (a.foto || '') !== (despues.foto || '')) {
-    cambios.push({ campo: 'Foto del jugador', antes: '', despues: !despues.foto ? 'quitada' : a.foto ? 'cambiada' : 'agregada' });
-  }
   for (const [k, campo] of Object.entries(FOTOS)) if (k in fotos) cambios.push({ campo, antes: '', despues: fotos[k] ? 'agregada o cambiada' : 'quitada' });
   return cambios;
+}
+
+/** Alta, baja o liberación de un jugador, para el historial. */
+export function compararEstado(antes, despues) {
+  const cambios = [];
+  const [x, y] = [ESTADOS[estadoDe(antes)], ESTADOS[estadoDe(despues)]];
+  if (x !== y) cambios.push({ campo: 'Estado', antes: x, despues: y });
+  if ((antes?.equipo || '') !== (despues.equipo || '')) cambios.push({ campo: 'Equipo', antes: corto(antes?.equipo), despues: corto(despues.equipo) });
+  return cambios;
+}
+
+const AJUSTE = {
+  torneo: 'Torneo', deporte: 'Deporte', categoria: 'Categoría', lugar: 'Lugar', temporada: 'Temporada', autoriza: 'Autoriza', edadMinima: 'Edad mínima',
+  cupo: 'Jugadores por equipo', logo1: 'Logo 1', logo2: 'Logo 2', sello: 'Sello', firma: 'Firma',
+};
+export function compararAjustes(antes, despues) {
+  return Object.entries(AJUSTE).filter(([k]) => (antes?.[k] ?? '') !== (despues[k] ?? '')).map(([k, campo]) =>
+    (/^(logo|sello|firma)/.test(k) ? { campo, antes: '', despues: despues[k] ? 'imagen cambiada' : 'quitado' } : { campo, antes: corto(antes?.[k]), despues: corto(despues[k]) }));
 }
 
 export const rol = (admin) => (admin ? 'Administrador' : 'Usuario');
 
 export function compararEquipo(antes, despues, jugadores = 0) {
   const cambios = [];
-  for (const [k, campo] of [['nombre', 'Nombre'], ['color1', 'Color principal'], ['color2', 'Segundo color']]) {
+  for (const [k, campo] of [['nombre', 'Nombre'], ['numero', 'Número'], ['categoria', 'Categoría'], ['representante', 'Representante'], ['telefono', 'Teléfono'], ['color1', 'Color principal'], ['color2', 'Segundo color']]) {
     const [x, y] = [corto(antes?.[k]), corto(despues?.[k])];
     if (x !== y) cambios.push({ campo, antes: x, despues: y });
   }
@@ -52,6 +68,7 @@ export function compararEquipo(antes, despues, jugadores = 0) {
 const FRASE = {
   jugador: { crear: 'agregó al jugador', editar: 'cambió al jugador', eliminar: 'borró al jugador' },
   usuario: { crear: 'dio acceso a', editar: 'cambió el rol de', eliminar: 'quitó el acceso a' },
+  torneo: { crear: 'inició', editar: 'cambió', eliminar: 'borró' },
   equipo: { crear: 'creó el equipo', editar: 'cambió el equipo', eliminar: 'borró el equipo' },
 };
 
@@ -66,7 +83,7 @@ export function iniciarHistorial({ api }) {
     el(
       'li',
       { class: `hist hist-${a.accion}` },
-      el('p', { class: 'hist-que' }, el('strong', { text: a.correo || 'Alguien' }), ` ${FRASE[a.tipo]?.[a.accion] ?? 'hizo un cambio en'} `, el('strong', { text: a.nombre || '(sin nombre)' })),
+      el('p', { class: 'hist-que' }, el('strong', { text: a.correo || 'Alguien' }), ` ${a.objetivoId === 'importacion' ? 'agregó' : FRASE[a.tipo]?.[a.accion] ?? 'hizo un cambio en'} `, el('strong', { text: a.nombre || '(sin nombre)' })),
       el('p', { class: 'hist-cuando', text: a.cuando ? fechaHora(a.cuando) : 'Ahora mismo' }),
       a.cambios?.length
         ? el('ul', { class: 'hist-cambios' }, a.cambios.map((c) => el('li', {}, el('span', { text: `${c.campo}: ` }), c.antes ? el('s', { text: c.antes }) : null, c.antes ? ' → ' : null, el('span', { class: 'hist-nuevo', text: c.despues || 'vacío' }))))
