@@ -14,7 +14,7 @@ const esIOS = () =>
 let promptDiferido = null;
 
 /** Versión publicada. Es la misma de sw.js; se muestra al pie para saber si el teléfono ya se actualizó. */
-export const VERSION = 23;
+export const VERSION = 24;
 
 if ('serviceWorker' in navigator) {
   // Cuando entra una versión nueva se recarga sola, pero nunca con una ventana abierta: se espera a que la cierren

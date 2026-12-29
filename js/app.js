@@ -5,8 +5,8 @@ import { iniciarCamara } from './camara.js';
 import { girar, leerDocumento } from './lectura.js';
 import { extraerRostro } from './rostro.js';
 import { parsearLecturas, validarDUI, formatearDUI, normalizar, claveDocumento } from './parser.js';
-import { $, $$, el, DOCS, ladosDe, CLAVES, tituloFoto, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, iguales, leerFotosDe, aFecha, plural, versionFoto } from './util.js';
-import { ESTADOS, esJugador, estadoDe, inscritos, leerCodigo, mismoEquipo, comprobarFecha, motivoEdad, motivoNoEntra, ocupados, prefijoCodigo, problemas, siguienteNumero, tieneFoto } from './reglas.js';
+import { $, $$, el, DOCS, ladosDe, CLAVES, tituloFoto, fechaLegible, edad, nombreCompleto, claveEquipo, fechaHora, iguales, leerFotosDe, aFecha, plural, ocupar, resaltar, versionFoto } from './util.js';
+import { armarCodigo, ESTADOS, esJugador, estadoDe, inscritos, leerCodigo, mismoEquipo, comprobarFecha, motivoEdad, motivoNoEntra, ocupados, prefijoCodigo, problemas, siguienteNumero, tieneFoto } from './reglas.js';
 import { datosFicha } from './ficha.js';
 import { leerManuscrito } from './manuscrita.js';
 import { leerEnlace, marcaDe, revisarMarca } from './marca.js';
@@ -21,6 +21,8 @@ import { iniciarPlantilla } from './plantilla.js';
 import { iniciarImportar } from './importar.js';
 import { iniciarLote } from './lote.js';
 import { iniciarAcceso } from './acceso.js';
+import { contar, iniciarSecciones } from './secciones.js';
+import { conGuion, mostrarAyuda, validarCampo } from './validar.js';
 import { iniciarHistorial } from './historial.js';
 import { iniciarNavegacion } from './navegacion.js';
 import { borrarBorrador, guardarBorrador, guardarEscrito, leerBorrador } from './borrador.js';
@@ -42,14 +44,37 @@ const mostrarVista = (nombre) => {
 };
 
 let toastTimer;
-function toast(msg, esError = false) {
+/** Aviso al pie. `accion`: { texto, fn } agrega un botón. Los errores duran más, y todos se pueden cerrar. */
+function toast(msg, esError = false, accion = null) {
   const t = $('#toast');
-  t.textContent = msg;
-  t.className = 'toast' + (esError ? ' error' : '');
+  const boton = $('.toast-accion', t);
+  $('.toast-texto', t).textContent = msg;
+  $('use', t).setAttribute('href', esError ? '#i-mal' : '#i-bien');
+  t.className = `toast${esError ? ' error' : ''}`;
+  t.style.animation = '';
+  boton.hidden = !accion;
+  boton.textContent = accion?.texto ?? '';
+  boton.onclick = accion ? () => { cerrarToast(); accion.fn(); } : null;
+  // Dentro de una ventana abierta: si no, quedaría detrás de ella
+  (($$('dialog[open]').at(-1)) ?? document.body).append(t);
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 4500);
+  toastTimer = setTimeout(cerrarToast, (esError ? 4000 : 2500) + msg.length * 55 + (accion ? 2500 : 0));
 }
+function cerrarToast() {
+  clearTimeout(toastTimer);
+  const t = $('#toast');
+  t.classList.add('sale');
+  toastTimer = setTimeout(() => { t.hidden = true; t.classList.remove('sale'); document.body.append(t); }, 180);
+}
+$('.toast-cerrar').addEventListener('click', cerrarToast);
+// Se cerró la ventana donde estaba el aviso: pasa a la de abajo, para que se alcance a leer
+document.addEventListener('close', (ev) => {
+  const t = $('#toast');
+  if (t.hidden || !ev.target.contains(t)) return;
+  t.style.animation = 'none';
+  (($$('dialog[open]').at(-1)) ?? document.body).append(t);
+}, true);
 
 function mostrarLoginMsg(msg) {
   const m = $('#login-msg');
@@ -91,7 +116,7 @@ async function iniciar() {
   let usuario = null;
   let cancelarEscucha = null;
   let players = [];
-  const filtro = { doc: 'todos', equipo: '', orden: 'recientes' };
+  const filtro = { seccion: 'jugadores', estado: '', equipo: '', orden: 'recientes' };
 
   const retratos = iniciarRetratos({ api });
   const alCambiarAlgo = () => {
@@ -101,9 +126,9 @@ async function iniciar() {
     plantilla.refrescar(equipos.lista());
     if (dlgForm.open) { pintarOpcionesEquipo(); revisarReglas(); }
   };
-  const torneo = iniciarTorneo({ api, toast, alCambiar: () => { equipos.refrescar(); alCambiarAlgo(); } });
+  const torneo = iniciarTorneo({ api, toast, alCambiar: alCambiarAlgo });
   const { ajustes } = torneo;
-  const equipos = iniciarEquipos({ api, getJugadores: () => players, getAjustes: ajustes, toast, alCambiar: alCambiarAlgo, verPlantilla: (e) => plantilla.abrir(e) });
+  const equipos = iniciarEquipos({ api, getJugadores: () => players, getAjustes: ajustes, toast, alCambiar: alCambiarAlgo, verPlantilla: (e) => plantilla.abrir(e), verCarnets: (nombre) => carnets.abrir(nombre) });
   const getClave = () => api.claveCarnets(!!usuario?.admin);
   const carnets = iniciarCarnets({ api, getClave, getJugadores: () => players, getAjustes: ajustes, retratos, equipoDe: equipos.equipoDe, toast });
   const plantilla = iniciarPlantilla({
@@ -130,6 +155,7 @@ async function iniciar() {
     torneo.dejarDeEscuchar();
     usuario = user;
     players = [];
+    cargando = true;
     if (!user) {
       mostrarVista('login');
       if (aviso) acceso.mensaje(aviso);
@@ -138,6 +164,10 @@ async function iniciar() {
     $('#usuario-email').textContent = user.email;
     $('#btn-admin').hidden = !user.admin; // solo los administradores ven "Administrar"
     mostrarVista('app');
+    $('#lista').replaceChildren(...Array.from({ length: 5 }, () => el('li', { class: 'esqueleto', 'aria-hidden': 'true' }))); // mientras llegan los datos
+    $('#vacio').hidden = true;
+    $('#resumen').textContent = 'Cargando la liga…';
+    secciones.ajustar();
     torneo.escuchar();
     equipos.escuchar();
     let primera = true;
@@ -146,6 +176,7 @@ async function iniciar() {
         avisarConexion(alDia);
         if (!alDia && lista.length < players.length) return; // sin conexión puede venir incompleta: se deja la que ya se ve
         const cambio = recibirJugadores(lista);
+        if (lista.length || alDia) cargando = false;
         if (cambio || primera) pintarLista();
         if (cambio && !primera) actualizarAbiertas();
         if (primera && alDia) {
@@ -236,7 +267,6 @@ async function iniciar() {
 
   /** Además de la lista, se ponen al día las ventanas que estén abiertas. */
   function actualizarAbiertas() {
-    equipos.refrescar();
     plantilla.refrescar(equipos.lista());
     carnets.refrescar();
     historial.refrescar();
@@ -253,8 +283,10 @@ async function iniciar() {
   let esperaConexion;
   function avisarConexion(alDia) {
     clearTimeout(esperaConexion);
-    if (alDia) $('#sin-conexion').hidden = true;
-    else esperaConexion = setTimeout(() => { $('#sin-conexion').hidden = false; }, 4000); // un corte breve no se avisa
+    if (alDia) {
+      if (!$('#sin-conexion').hidden) toast('Volvió la conexión. La lista está al día.');
+      $('#sin-conexion').hidden = true;
+    } else esperaConexion = setTimeout(() => { $('#sin-conexion').hidden = false; }, 4000); // un corte breve no se avisa
   }
 
   /** Lo recién guardado debe llegar enseguida; si no llega, la conexión se quedó muda y se vuelve a abrir. */
@@ -283,12 +315,10 @@ async function iniciar() {
   const equiposActuales = () => equipos.lista().map((e) => [e.clave, e.nombre]);
 
   function pintarStats(equipos) {
+    if (cargando) return; // todavía no llega la lista: contar desde ahí sería mentir
     const jugadores = players.filter(esJugador).length;
-    $('#st-total').textContent = jugadores;
-    $('#st-representantes').textContent = players.length - jugadores;
-    $('#st-equipos').textContent = equipos.length;
-    $('#st-revisar').textContent = players.filter((p) => problemas(p, ajustes()).length).length;
-    for (const b of $$('.stats button')) if (b.dataset.ir !== 'equipos') b.setAttribute('aria-pressed', String(b.dataset.ir === filtro.doc));
+    const n = { total: jugadores, representantes: players.length - jugadores, equipos: equipos.length, revisar: players.filter((p) => problemas(p, ajustes()).length).length };
+    for (const [k, v] of Object.entries(n)) contar($(`#st-${k}`), v);
   }
 
   function pintarEquipos(equipos) {
@@ -304,72 +334,149 @@ async function iniciar() {
     sel.value = filtro.equipo;
   }
 
-  /** Cuántos filtros distintos del valor por defecto hay puestos (se ve en el botón aunque el panel esté plegado). */
-  function actualizarContadorFiltros() {
-    const activos = (filtro.doc !== 'todos') + Boolean(filtro.equipo) + (filtro.orden !== 'recientes');
+  const ESTADO_FILTRO = { activo: 'Inscritos', libre: 'Sin equipo', baja: 'De baja' };
+
+  /** Filtros puestos: el número en el botón y, debajo del buscador, cada uno con su forma de quitarlo. */
+  function pintarFiltros() {
+    const enEquipos = filtro.seccion === 'equipos';
+    const puestos = enEquipos ? [] : [
+      filtro.estado && { texto: ESTADO_FILTRO[filtro.estado], quitar: () => ponerEstado('') },
+      filtro.equipo && { texto: equiposActuales().find(([k]) => k === filtro.equipo)?.[1] ?? 'Equipo', quitar: () => { filtro.equipo = $('#sel-equipo').value = ''; pintarLista(); } },
+    ].filter(Boolean);
     const marca = $('#filtros-activos');
-    marca.textContent = activos;
-    marca.hidden = activos === 0;
-    $('#btn-filtros').classList.toggle('con-filtros', activos > 0);
-    $('#btn-filtros').setAttribute('aria-label', activos ? `Filtros, ${activos} activo${activos === 1 ? '' : 's'}` : 'Filtros');
+    marca.textContent = puestos.length;
+    marca.hidden = !puestos.length;
+    const boton = $('#btn-filtros');
+    boton.hidden = enEquipos;
+    if (enEquipos) { $('#panel-filtros').hidden = true; boton.setAttribute('aria-expanded', 'false'); }
+    boton.classList.toggle('con-filtros', puestos.length > 0);
+    boton.setAttribute('aria-label', puestos.length ? `Filtros, ${plural(puestos.length, 'puesto', 'puestos')}` : 'Filtros');
+    const caja = $('#filtros-puestos');
+    caja.hidden = !puestos.length;
+    caja.replaceChildren(...puestos.map((f) => el('button', { type: 'button', class: 'puesto', 'aria-label': `Quitar el filtro ${f.texto}`, onclick: f.quitar }, el('span', { text: f.texto }), icono('i-cerrar'))));
+  }
+  const icono = (id) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#${id}"/></svg>`; return t.content.firstChild; };
+
+  function ponerEstado(estado) {
+    filtro.estado = estado;
+    $$('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.estado === estado)));
+    pintarLista();
+  }
+  function quitarFiltros() {
+    $('#buscar').value = '';
+    filtro.equipo = $('#sel-equipo').value = '';
+    ponerEstado('');
   }
 
   /**
    * ¿Va en la sección que se está viendo? Los representantes no se mezclan con los jugadores: tienen la suya, y
    * además salen al buscar y al filtrar por un equipo.
    */
-  function enSeccion(p, buscando) {
-    if (filtro.doc === 'revisar') return problemas(p, ajustes()).length > 0;
-    if (filtro.doc === 'representantes') return !esJugador(p);
-    if (filtro.doc === 'todos') return esJugador(p) || buscando || !!filtro.equipo;
-    return esJugador(p) && estadoDe(p) === filtro.doc;
+  function enSeccion(p, seccion, buscando) {
+    if (seccion === 'revisar') return problemas(p, ajustes()).length > 0;
+    if (seccion === 'representantes') return !esJugador(p);
+    return esJugador(p) || buscando || !!filtro.equipo;
   }
 
-  function verSeccion(doc) {
-    filtro.doc = doc;
-    $$('.chip').forEach((c) => c.classList.toggle('activo', c.dataset.filtro === doc));
+  const SECCIONES = {
+    jugadores: { titulo: 'Jugadores', buscar: 'Buscar por código, nombre, DUI o equipo', nuevo: 'Nuevo jugador' },
+    representantes: { titulo: 'Representantes', buscar: 'Buscar un representante por nombre, código o equipo', nuevo: 'Nuevo representante' },
+    equipos: { titulo: 'Equipos', buscar: 'Buscar un equipo por su nombre o su representante', nuevo: 'Nuevo equipo' },
+    revisar: { titulo: 'Por revisar', buscar: 'Buscar entre los que faltan por revisar', nuevo: 'Nuevo jugador' },
+  };
+  function mostrarSeccionLista(seccion) {
+    filtro.seccion = seccion;
+    const s = SECCIONES[seccion];
+    $('#titulo-seccion').textContent = s.titulo;
+    $('#buscar').setAttribute('aria-label', s.buscar);
+    $('#buscar').placeholder = seccion === 'equipos' ? 'Equipo o representante' : 'Buscar';
+    $('#btn-nuevo span').textContent = s.nuevo;
+    $('#sec-equipos').hidden = seccion !== 'equipos';
+    $('#lista').hidden = seccion === 'equipos';
+    pasando = true;
     pintarLista();
+    pasando = false;
   }
+
+  let cargando = true; // hasta que llega la primera lista
 
   function pintarLista() {
-    actualizarContadorFiltros();
-    const equipos = equiposActuales();
-    pintarStats(equipos);
-    pintarEquipos(equipos);
+    if (cargando) return;
+    const equiposTodos = equiposActuales();
+    pintarStats(equiposTodos);
+    pintarEquipos(equiposTodos);
+    pintarFiltros();
+    const texto = normalizar($('#buscar').value.trim()).replace(/\s+/g, ' ');
+    if (filtro.seccion === 'equipos') return pintarSeccionEquipos(texto);
 
-    const texto = normalizar($('#buscar').value.trim());
     const codigo = leerCodigo(texto); // «mr 32» encuentra a MR032
-    const filtrados = ordenar(
-      players.filter((p) => {
-        if (!enSeccion(p, !!texto)) return false;
-        if (filtro.equipo && claveEquipo(p.equipo) !== filtro.equipo) return false;
-        if (!texto || (codigo && p.codigo === codigo)) return true;
-        return normalizar([p.codigo, p.nombres, p.apellidos, p.nombres, p.dui, p.inscripcion, p.carnet, p.equipo, p.posicion, p.telefono].join(' ')).includes(texto);
-      }),
-    );
+    const partes = texto.split(' ').filter(Boolean);
+    const coincide = (p) => {
+      if (!texto || (codigo && p.codigo === codigo)) return true;
+      const donde = normalizar([p.codigo, p.nombres, p.apellidos, p.dui, p.inscripcion, p.carnet, p.equipo, p.posicion, p.telefono].join(' '));
+      return partes.every((x) => donde.includes(x));
+    };
+    const pasa = (p) => (!filtro.estado || estadoDe(p) === filtro.estado) && (!filtro.equipo || claveEquipo(p.equipo) === filtro.equipo);
+    const filtrados = ordenar(players.filter((p) => enSeccion(p, filtro.seccion, !!texto) && pasa(p) && coincide(p)));
 
     if (filtro.equipo) filtrados.sort((a, b) => Number(esJugador(a)) - Number(esJugador(b))); // en un equipo, el representante arriba
-    ponerFilas(filtrados);
+    ponerFilas(filtrados, texto);
     const n = filtrados.length;
     const [j, r] = [filtrados.filter(esJugador).length, filtrados.filter((p) => !esJugador(p)).length];
-    $('#resumen').textContent = !players.length ? '' : filtro.doc === 'revisar' ? `${n} por revisar. Debajo de cada nombre dice qué le falta.`
+    $('#resumen').textContent = !n ? '' : filtro.seccion === 'revisar' ? `${n} por revisar. Debajo de cada nombre dice qué le falta.`
       : [j || !r ? plural(j, 'jugador', 'jugadores') : '', r ? plural(r, 'representante', 'representantes') : ''].filter(Boolean).join(' y ');
-    const vacio = $('#vacio');
-    vacio.hidden = filtrados.length > 0;
-    $('#vacio-texto').textContent = players.length
-      ? filtro.doc === 'revisar' && !texto ? 'No hay nadie por revisar.' : filtro.doc === 'representantes' && !texto ? 'Todavía no hay representantes. Regístralos en «Nuevo jugador», eligiendo Representante.' : 'Nadie coincide con tu búsqueda.'
-      : 'Aún no hay jugadores. Pulsa «Nuevo jugador» y toma la foto de su ficha o de su DUI.';
+    if (n) { $('#vacio').hidden = true; return; }
+
+    // Nada que mostrar: se dice por qué y se ofrece por dónde seguir
+    const conFiltros = !!(filtro.estado || filtro.equipo);
+    const enOtras = texto ? players.filter((p) => coincide(p)).length : 0;
+    const acciones = [];
+    if (enOtras) acciones.push(['Buscar en todos', () => { filtro.equipo = $('#sel-equipo').value = ''; ponerEstado(''); secciones.ir('jugadores'); }]);
+    else if (conFiltros || texto) acciones.push([texto ? 'Borrar la búsqueda' : 'Quitar los filtros', quitarFiltros]);
+    mostrarVacio(
+      texto ? (enOtras ? `Aquí no está, pero hay ${plural(enOtras, 'coincidencia', 'coincidencias')} en el resto de la liga.` : `Nadie coincide con «${$('#buscar').value.trim()}».`)
+        : conFiltros ? 'Nadie cumple esos filtros.'
+        : filtro.seccion === 'revisar' ? 'Todo en orden: no hay nadie por revisar.'
+        : filtro.seccion === 'representantes' ? 'Todavía no hay representantes.'
+        : 'Todavía no hay jugadores. Empieza con la foto de su ficha o de su DUI.',
+      acciones,
+    );
+  }
+
+  function pintarSeccionEquipos(texto) {
+    const { total, vistos, pasados } = equipos.pintar(texto);
+    $('.equipos-acciones').hidden = !total;
+    $('#resumen').textContent = !vistos ? '' : `${plural(vistos, 'equipo', 'equipos')}${pasados && !texto ? `, ${pasados} con más jugadores que el cupo` : ''}`;
+    if (vistos) { $('#vacio').hidden = true; return; }
+    mostrarVacio(total ? `Ningún equipo coincide con «${$('#buscar').value.trim()}».` : 'Todavía no hay equipos. Crea el primero para inscribir jugadores.', total ? [['Borrar la búsqueda', quitarFiltros]] : []);
+  }
+
+  function mostrarVacio(texto, acciones) {
+    $('#vacio').hidden = false;
+    $('#vacio-texto').textContent = texto;
+    $('#vacio-acciones').replaceChildren(...acciones.map(([t, fn]) => el('button', { type: 'button', class: 'btn secundario', text: t, onclick: fn })));
   }
 
   // Solo se tocan las filas que cambiaron: así las fotos no parpadean ni se pierde el lugar al llegar un cambio.
   const filas = new Map(); // id -> { p, nodo }
-  function ponerFilas(lista) {
+  const PRIMERAS = 30;
+  let porCompletar;
+  let pasando = false; // se está cambiando de sección
+  function ponerFilas(lista, texto = '') {
+    clearTimeout(porCompletar);
+    if (pasando && lista.length > PRIMERAS + 40) {
+      // Al cambiar de sección se ponen primero las que caben a la vista, para que el paso sea fluido con más de mil
+      const resto = lista;
+      lista = lista.slice(0, PRIMERAS);
+      porCompletar = setTimeout(() => ponerFilas(resto, texto), 480);
+    }
     const ul = $('#lista');
     const visibles = new Set();
     const nodos = lista.map((p) => {
-      const avisos = filtro.doc === 'revisar' ? problemas(p, ajustes()).join('. ') : '';
+      const avisos = filtro.seccion === 'revisar' ? problemas(p, ajustes()).join('. ') : '';
+      const marca = texto.length > 1 ? texto : '';
       let f = filas.get(p.id);
-      if (f?.p !== p || f.avisos !== avisos) filas.set(p.id, (f = { p, avisos, nodo: crearFila(p, avisos) }));
+      if (f?.p !== p || f.avisos !== avisos || f.marca !== marca) filas.set(p.id, (f = { p, avisos, marca, nodo: crearFila(p, avisos, marca) }));
       visibles.add(f.nodo);
       return f.nodo;
     });
@@ -381,7 +488,7 @@ async function iniciar() {
     }
   }
 
-  function crearFila(p, avisos = '') {
+  function crearFila(p, avisos = '', buscado = '') {
     const e = edad(p.fechaNacimiento);
     const estado = estadoDe(p);
     const meta = [e != null ? `${e} años` : '', esJugador(p) ? p.posicion : 'Representante', p.camiseta ? `N.º\u00a0${p.camiseta}` : ''].filter(Boolean).join(' · ');
@@ -395,12 +502,12 @@ async function iniciar() {
         el(
           'div',
           { class: 'fila-info' },
-          el('div', { class: 'fila-equipo', text: p.equipo || 'Sin equipo' }),
-          el('div', { class: 'fila-apellidos', text: p.apellidos || p.nombres || '(sin nombre)' }),
-          p.apellidos ? el('div', { class: 'fila-nombres', text: p.nombres }) : null,
+          el('div', { class: 'fila-equipo' }, p.equipo ? resaltar(p.equipo, buscado) : 'Sin equipo'),
+          el('div', { class: 'fila-apellidos' }, resaltar(p.apellidos || p.nombres || '(sin nombre)', buscado)),
+          p.apellidos ? el('div', { class: 'fila-nombres' }, resaltar(p.nombres, buscado)) : null,
           avisos ? el('div', { class: 'fila-avisos', text: avisos }) : meta ? el('div', { class: 'fila-meta', text: meta }) : null,
         ),
-        el('div', { class: 'fila-docs' }, p.codigo ? el('span', { class: 'codigo', text: p.codigo }) : null, el('span', { class: `estado ${estado}`, text: ESTADOS[estado] })),
+        el('div', { class: 'fila-docs' }, p.codigo ? el('span', { class: 'codigo' }, resaltar(p.codigo, buscado)) : null, el('span', { class: `estado ${estado}`, text: ESTADOS[estado] })),
       ),
     );
   }
@@ -414,19 +521,19 @@ async function iniciar() {
   $('#buscar').addEventListener('input', pintarLista);
   $('#sel-equipo').addEventListener('change', (ev) => { filtro.equipo = ev.target.value; pintarLista(); });
   $('#sel-orden').addEventListener('change', (ev) => { filtro.orden = ev.target.value; pintarLista(); });
-  $$('.chip').forEach((chip) =>
-    chip.addEventListener('click', () => verSeccion(chip.dataset.filtro)),
-  );
-  // Los contadores de arriba llevan a su sección, completa: sin búsqueda ni equipo puestos de antes
-  $$('.stats button').forEach((b) =>
-    b.addEventListener('click', () => {
-      if (b.dataset.ir === 'equipos') return $('#btn-equipos').click();
-      $('#buscar').value = '';
-      filtro.equipo = $('#sel-equipo').value = '';
-      verSeccion(b.dataset.ir);
-      $('#resumen').scrollIntoView({ block: 'nearest' });
-    }),
-  );
+  $$('.chip').forEach((chip) => chip.addEventListener('click', () => ponerEstado(chip.dataset.estado)));
+
+  const secciones = iniciarSecciones({ alCambiar: mostrarSeccionLista, puede: () => !$('dialog[open]') });
+
+  /** Lleva la vista a alguien que se acaba de guardar y lo resalta un momento, para que se vea dónde quedó. */
+  function destacar(id, intentos = 12) {
+    const f = filas.get(id);
+    if (!f?.nodo.isConnected || $('#lista').hidden) { if (intentos) setTimeout(() => destacar(id, intentos - 1), 150); return; }
+    const caja = f.nodo.getBoundingClientRect();
+    if (caja.top < 90 || caja.bottom > innerHeight - 90) f.nodo.scrollIntoView({ block: 'center' });
+    f.nodo.classList.add('recien');
+    setTimeout(() => f.nodo.classList.remove('recien'), 1800);
+  }
 
   /* ---------- Exportar a Excel ---------- */
 
@@ -760,22 +867,59 @@ async function iniciar() {
     }
   }
 
-  function validarDuiUI() {
-    const ayuda = $('#dui-ayuda');
-    const v = campos.dui.value.trim();
-    ayuda.className = 'campo-ayuda';
-    ayuda.textContent = '';
-    if (!v) return;
-    const ok = validarDUI(v);
-    ayuda.textContent = ok ? 'Dígito verificador correcto' : 'El dígito verificador no coincide: revisa el número contra la foto.';
-    ayuda.classList.add(ok ? 'ok' : 'warn');
+  /* --- Ayuda y validación mientras se llena --- */
+
+  const visitados = new Set(); // campos de los que ya se salió: ahí sí se dice qué falta
+  const VALIDADOS = ['nombres', 'apellidos', 'dui', 'fechaNacimiento', 'inscripcion', 'telefono'];
+
+  function resultadoDe(k) {
+    const persona = personaDelForm();
+    const nuevos = { nombres: campos.nombres.value, apellidos: campos.apellidos.value };
+    const codigo = editando?.codigo || existente?.codigo ? '' : armarCodigo(prefijoCodigo(nuevos), siguienteNumero(players, prefijoCodigo(nuevos)));
+    return validarCampo(k, campos[k].value, { dejo: visitados.has(k), persona, ajustes: ajustes(), codigo: campos.nombres.value.trim() || /\S\s+\S/.test(nuevos.apellidos.trim()) ? codigo : '', tieneOtro: !!(campos.inscripcion.value.trim() || campos.carnet.value.trim()) });
   }
-  campos.dui.addEventListener('input', validarDuiUI);
-  campos.dui.addEventListener('blur', () => {
-    const f = formatearDUI(campos.dui.value);
-    if (f !== campos.dui.value) campos.dui.value = f;
+
+  /** Pone al día la línea de cada campo y, al pie, lo que falta para poder guardar. */
+  function validarDuiUI() {
+    const malos = [];
+    for (const k of VALIDADOS) {
+      const r = resultadoDe(k);
+      mostrarAyuda(campos[k], r);
+      if (r.estado === 'mal') malos.push(k);
+    }
+    const falta = queFalta();
+    const pie = $('#form-falta');
+    pie.textContent = conflicto ? '' : falta.length ? `Falta: ${falta.map(([, t]) => t).join(', ')}` : malos.length ? 'Hay un dato por corregir' : 'Listo para guardar';
+    pie.classList.toggle('listo', !falta.length && !malos.length && !conflicto);
+  }
+  /** Lo indispensable que todavía no está: [[campo, nombre], ...] */
+  function queFalta() {
+    const quien = existente ?? {};
+    const vacio = (k) => !campos[k].value.trim() && !quien[k];
+    return [
+      vacio('nombres') && ['nombres', 'nombre'],
+      vacio('dui') && vacio('inscripcion') && vacio('carnet') && ['dui', 'DUI o N.º de inscripción'],
+      vacio('fechaNacimiento') && !editando && esJugador(personaDelForm()) && ajustes().edadMinima && ['fechaNacimiento', 'fecha de nacimiento'],
+      !existente && !campos.equipo.value && ['equipo', 'equipo'],
+    ].filter(Boolean);
+  }
+  /** Lleva a un campo y lo marca. */
+  function irACampo(k) {
+    visitados.add(k);
     validarDuiUI();
-  });
+    campos[k].closest('.campo').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    campos[k].focus({ preventScroll: true });
+  }
+  for (const k of ['dui', 'telefono']) {
+    campos[k].addEventListener('input', () => {
+      const c = campos[k];
+      if (c.selectionStart === c.value.length) { const v = conGuion(k, c.value); if (v !== c.value) c.value = v; }
+    });
+  }
+  for (const k of VALIDADOS) campos[k].addEventListener('blur', () => { visitados.add(k); setTimeout(validarDuiUI); });
+  campos.dui.addEventListener('blur', () => { const f = formatearDUI(campos.dui.value); if (f !== campos.dui.value) campos.dui.value = f; });
+  form.addEventListener('input', () => setTimeout(validarDuiUI)); // después de que cada campo haga lo suyo
+  form.addEventListener('change', () => setTimeout(validarDuiUI));
 
   /* --- Jugador ya registrado: se avisa y se actualiza, nunca se duplica --- */
 
@@ -789,11 +933,8 @@ async function iniciar() {
     if (ligado) campos.equipo.value = opcionEquipo(quien.equipo);
     const p = { funcion: funcionDelForm(), fechaNacimiento: campos.fechaNacimiento.value };
     for (const k of ['posicion', 'camiseta']) campos[k].closest('.campo').hidden = !esJugador(p); // un representante no juega
-    const falta = motivoEdad(p, ajustes());
-    const ayuda = $('#edad-ayuda');
-    const e = edad(p.fechaNacimiento);
-    ayuda.textContent = p.fechaNacimiento ? falta || (e != null ? `${e} años cumplidos` : '') : '';
-    ayuda.className = `campo-ayuda ${falta ? 'warn' : 'ok'}`;
+    validarDuiUI();
+    aplicarTextosForm();
 
     let texto = '';
     if (ligado) texto = `${estadoDe(quien) === 'baja' ? 'Está de baja en' : 'Está inscrito en'} ${quien.equipo}. Las altas, bajas y cambios se hacen en Equipos > Ver plantilla.`;
@@ -878,7 +1019,8 @@ async function iniciar() {
     motivoNoEntra({ id: (editando ?? existente)?.id, equipo: '', estado: '', ...personaDelForm() }, campos.equipo.value, { jugadores: players, ajustes: ajustes() });
 
   function aplicarTextosForm() {
-    $('#form-titulo').textContent = editando ? 'Editar jugador' : existente ? 'Actualizar jugador' : 'Nuevo jugador';
+    const quien = esJugador(personaDelForm()) ? 'jugador' : 'representante';
+    $('#form-titulo').textContent = `${editando ? 'Editar' : existente ? 'Actualizar' : 'Nuevo'} ${quien}`;
     $('#btn-guardar').textContent = editando ? 'Guardar cambios' : existente ? 'Actualizar ficha' : 'Guardar';
   }
 
@@ -1339,7 +1481,7 @@ async function iniciar() {
 
   /* --- Abrir / guardar --- */
 
-  async function abrirFormulario(registro = null, borrador = null) {
+  async function abrirFormulario(registro = null, borrador = null, funcion = 'jugador') {
     abriendo = true;
     guardadas.clear();
     quitadas.clear();
@@ -1359,7 +1501,7 @@ async function iniciar() {
     form.reset();
     errorForm('');
     estadoOcr(false);
-    $('#form-titulo').textContent = registro ? 'Editar jugador' : 'Nuevo jugador';
+    visitados.clear();
     $('#btn-guardar').textContent = registro ? 'Guardar cambios' : 'Guardar';
 
     pintarOpcionesEquipo();
@@ -1372,6 +1514,7 @@ async function iniciar() {
       // Si se está viendo un solo equipo, lo normal es que el nuevo jugador sea de ese.
       campos.equipo.value = equiposActuales().find(([k]) => k === filtro.equipo)?.[1] ?? '';
     }
+    if (!registro && funcion === 'representante') { campos.funcion.value = funcion; tocados.add('funcion'); }
     form.elements.doc.value = 'ficha';
     inicial = instantanea();
     ficha = borrador?.ficha ?? `${Date.now()}-${Math.random()}`;
@@ -1413,7 +1556,10 @@ async function iniciar() {
     pintarRetrato();
   }
 
-  $('#btn-nuevo').addEventListener('click', () => abrirFormulario());
+  $('#btn-nuevo').addEventListener('click', () => {
+    if (filtro.seccion === 'equipos') equipos.abrirEditor({ alGuardar: () => pintarLista() });
+    else abrirFormulario(null, null, filtro.seccion === 'representantes' ? 'representante' : 'jugador');
+  });
 
   /** Cómo se ve en el formulario ese dato del jugador. */
   const valorEnFormulario = (p, k) => (k !== 'equipo' ? p[k] || VACIOS[k] || '' : p.equipo ? opcionEquipo(p.equipo) : SIN_EQUIPO);
@@ -1622,11 +1768,15 @@ async function iniciar() {
       if (estadoDe(existente) !== 'libre') datos.equipo = existente.equipo;
     }
 
-    if (!datos.nombres) return errorForm('Escribe los nombres del jugador.');
-    if (!existente && !campos.equipo.value) return errorForm('Elige el equipo del jugador (o «Sin equipo»).');
-    if (!datos.dui && !datos.inscripcion && !datos.carnet) return errorForm('Escribe el número de DUI o el de inscripción.');
+    const falta = queFalta();
+    if (falta.length) {
+      falta.forEach(([k]) => visitados.add(k));
+      errorForm(`Para guardar falta: ${falta.map(([, t]) => t).join(', ')}.`);
+      return irACampo(falta[0][0]);
+    }
+    const malo = VALIDADOS.find((k) => k !== 'fechaNacimiento' && resultadoDe(k).estado === 'mal'); // la fecha tiene su propio aviso
+    if (malo) return irACampo(malo);
     const quien = editando ?? existente;
-    if (!quien && !datos.fechaNacimiento && motivoEdad(datos, ajustes())) return errorForm(`Escribe la fecha de nacimiento: sin ella no se puede comprobar que tenga ${ajustes().edadMinima} años.`);
     if (!(await revisarEdad(true))) return;
     datos.funcion = funcionDelForm(); // pudo cambiar en el aviso
     if (!esJugador(datos)) datos.posicion = datos.camiseta = '';
@@ -1656,15 +1806,17 @@ async function iniciar() {
 
     guardando = true;
     const btn = $('#btn-guardar');
-    btn.disabled = true;
+    ocupar(btn, true);
     btn.textContent = 'Guardando…';
     try {
       const actualizando = !!existente;
       const faltan = problemas({ ...(editando ?? existente), ...datos }, ajustes());
       const resultado = await api.guardar({ id: editando?.id ?? existente?.id, datos, fotos, usuario: usuario.email, borrarAntiguas: !!editando?.tipo, codigoDesde: siguienteNumero(players, prefijoCodigo(datos)) });
       cerrarFormulario();
-      toast(`${actualizando ? 'Ficha actualizada. No se creó otro jugador.' : editando ? 'Cambios guardados.' : 'Jugador guardado.'}${faltan.length ? ` Quedó en «Por revisar»: ${faltan.join('. ')}.` : ''}`);
+      const hecho = actualizando ? 'Ficha actualizada. No se creó otro registro.' : editando ? 'Cambios guardados.' : `Se guardó a ${nombreCompleto(datos)}.`;
+      toast(`${hecho}${faltan.length ? ` Por revisar: ${faltan.map((f) => f[0].toLowerCase() + f.slice(1)).join(', ')}.` : ''}`, false, { texto: 'Ver', fn: () => abrirDetalle(resultado.id) });
       const { id } = resultado;
+      destacar(id);
       confirmarEnLista(() => {
         const p = players.find((x) => x.id === id);
         return !!p && Object.keys(datos).every((k) => (p[k] ?? '') === datos[k]);
@@ -1691,7 +1843,7 @@ async function iniciar() {
       }
     } finally {
       guardando = false;
-      btn.disabled = false;
+      ocupar(btn, false);
       aplicarTextosForm();
     }
   });

@@ -3,15 +3,15 @@
 // Un jugador guarda el NOMBRE de su equipo. Los colores salen en la franja de su carnet; si el equipo
 // todavía no los tiene elegidos, se le asignan unos fijos según su nombre.
 
-import { $, el, claveEquipo, nombreCompleto } from './util.js';
+import { $, el, claveEquipo, nombreCompleto, ocupar, resaltar } from './util.js';
+import { vigilar } from './validar.js';
 import { normalizar } from './parser.js';
 import { esJugador, estadoDe } from './reglas.js';
 import { coloresPorDefecto, equipoSeguro } from './colores.js';
 
 const DATOS = ['representante', 'telefono'];
 
-export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar, verPlantilla }) {
-  const dlgLista = $('#dlg-equipos');
+export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar, verPlantilla, verCarnets }) {
   const dlgEditor = $('#dlg-equipo');
   const form = $('#form-equipo');
   let guardados = []; // documentos de la colección "equipos"
@@ -65,43 +65,47 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
     detener = null;
     guardados = [];
   }
-  function avisarCambio() {
-    if (dlgLista.open) pintarLista();
-    alCambiar();
-  }
+  const avisarCambio = () => alCambiar();
 
   /* ---------- Lista ---------- */
 
-  function pintarLista() {
+  /**
+   * Pinta los equipos que coinciden con lo buscado.
+   * @returns {{total: number, vistos: number, pasados: number}}
+   */
+  function pintar(buscado = '') {
     const todos = lista();
-    const texto = normalizar($('#eq-buscar').value.trim());
-    const equipos = todos.filter((e) => !texto || normalizar(`${e.nombre} ${e.representante ?? ''}`).includes(texto));
+    const equipos = todos.filter((e) => !buscado || normalizar(`${e.nombre} ${e.representante ?? ''}`).includes(buscado));
     const { cupo } = getAjustes();
-    $('#equipos-vacio').hidden = equipos.length > 0;
-    $('#equipos-vacio').textContent = todos.length ? 'Ningún equipo coincide.' : 'Todavía no hay equipos. Crea el primero.';
     $('#lista-de-equipos').replaceChildren(
       ...equipos.map((e) =>
         el(
           'li',
           { class: 'equipo' },
-          el('div', { class: 'equipo-colores', 'aria-hidden': 'true' }, el('span', { style: `background:${e.color1}` }), el('span', { style: `background:${e.color2}` })),
+          el(
+            'button',
+            { type: 'button', class: 'equipo-abrir', 'aria-label': `Ver la plantilla de ${e.nombre}`, onclick: () => verPlantilla(e) },
+            el('span', { class: 'equipo-colores', 'aria-hidden': 'true' }, el('span', { style: `background:${e.color1}` }), el('span', { style: `background:${e.color2}` })),
+            el(
+              'span',
+              { class: 'equipo-info' },
+              el('strong', {}, resaltar(e.nombre, buscado)),
+              el('span', { class: e.inscritos > cupo ? 'pasado' : '', text: `${e.inscritos} de ${cupo} jugadores${e.inscritos > cupo ? ': pasado del cupo' : ''}` }),
+              el('span', {}, e.representante ? resaltar(e.representante, buscado) : 'Sin representante'),
+            ),
+          ),
           el(
             'div',
-            { class: 'equipo-info' },
-            el('strong', { text: e.nombre }),
-            el('span', { text: [`${e.inscritos} de ${cupo} inscritos`, e.inscritos > cupo ? 'pasado del cupo' : '', e.representante ? `Rep.: ${e.representante}` : ''].filter(Boolean).join(' · ') }),
-            el(
-              'div',
-              { class: 'usuario-acciones' },
-              el('button', { type: 'button', class: 'btn primario peq', text: 'Ver plantilla', onclick: () => verPlantilla(e) }),
-              el('button', { type: 'button', class: 'btn secundario peq', text: 'Editar', onclick: () => abrirEditor({ equipo: e }) }),
-              // Solo se puede borrar un equipo vacío: así ningún jugador se queda sin equipo por accidente.
-              e.id && !e.jugadores ? el('button', { type: 'button', class: 'btn texto peq peligro', text: 'Eliminar', onclick: () => eliminar(e) }) : null,
-            ),
+            { class: 'usuario-acciones' },
+            e.inscritos ? el('button', { type: 'button', class: 'btn texto peq', text: 'Carnets', 'aria-label': `Carnets de ${e.nombre}`, onclick: () => verCarnets(e.nombre) }) : null,
+            el('button', { type: 'button', class: 'btn texto peq', text: 'Editar', 'aria-label': `Editar ${e.nombre}`, onclick: () => abrirEditor({ equipo: e }) }),
+            // Solo se puede borrar un equipo vacío: así ningún jugador se queda sin equipo por accidente.
+            e.id && !e.jugadores ? el('button', { type: 'button', class: 'btn texto peq peligro', text: 'Eliminar', onclick: () => eliminar(e) }) : null,
           ),
         ),
       ),
     );
+    return { total: todos.length, vistos: equipos.length, pasados: todos.filter((e) => e.inscritos > cupo).length };
   }
 
   async function eliminar(e) {
@@ -115,10 +119,6 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
     }
   }
 
-  $('#btn-equipos').addEventListener('click', () => { $('#eq-buscar').value = ''; pintarLista(); dlgLista.showModal(); });
-  $('#eq-buscar').addEventListener('input', pintarLista);
-  $('#btn-nuevo-equipo').addEventListener('click', () => abrirEditor());
-
   /* ---------- Editor ---------- */
 
   const leer = () => ({
@@ -130,6 +130,13 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
   });
 
   form.addEventListener('input', () => errorEditor(''));
+  /** Nombre del equipo, mientras se escribe: si ya existe se dice antes de guardar. */
+  const revisarNombre = vigilar($('#eq-nombre'), (v, dejo) => {
+    const clave = claveEquipo(v);
+    if (!clave) return dejo ? { estado: 'mal', texto: 'Escribe el nombre del equipo.' } : { estado: '', texto: 'Como saldrá en los carnets.' };
+    if (clave !== editando?.clave && lista().some((e) => e.clave === clave)) return { estado: 'mal', texto: 'Ya existe un equipo con ese nombre.' };
+    return { estado: 'ok', texto: editando?.jugadores && v.trim() !== editando.nombre ? `Se cambiará también en ${editando.jugadores === 1 ? 'su jugador' : `sus ${editando.jugadores} integrantes`}.` : '' };
+  });
 
   function errorEditor(msg) {
     const e = $('#eq-error');
@@ -182,6 +189,7 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
     $('#eq-color1').value = e.color1;
     $('#eq-color2').value = e.color2;
     pintarRepresentantes(false);
+    revisarNombre.limpiar();
     dlgEditor.showModal();
   }
 
@@ -191,15 +199,14 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
     errorEditor('');
     const datos = leer();
     const clave = claveEquipo(datos.nombre);
-    if (!clave) return errorEditor('Escribe el nombre del equipo.');
-    if (clave !== editando?.clave && lista().some((e) => e.clave === clave)) return errorEditor('Ya existe un equipo con ese nombre.');
+    if (revisarNombre().estado === 'mal') { $('#eq-nombre').focus(); return; }
 
     // Si cambió el nombre, se cambia también en sus jugadores.
     const jugadoresIds = editando
       ? getJugadores().filter((p) => claveEquipo(p.equipo) === editando.clave && p.equipo !== datos.nombre).map((p) => p.id)
       : [];
     guardando = true;
-    $('#eq-guardar').disabled = true;
+    ocupar($('#eq-guardar'), true);
     try {
       await api.guardarEquipo({ id: editando?.id, ...datos, jugadoresIds, antes: editando });
       dlgEditor.close();
@@ -218,12 +225,9 @@ export function iniciarEquipos({ api, getJugadores, getAjustes, toast, alCambiar
       }
     } finally {
       guardando = false;
-      $('#eq-guardar').disabled = false;
+      ocupar($('#eq-guardar'), false);
     }
   });
 
-  /** Se llama cuando cambian los jugadores: la cantidad por equipo sale de ellos. */
-  const refrescar = () => { if (dlgLista.open) pintarLista(); };
-
-  return { lista, equipoDe, refrescar, escuchar, dejarDeEscuchar, abrirEditor };
+  return { lista, pintar, equipoDe, escuchar, dejarDeEscuchar, abrirEditor };
 }

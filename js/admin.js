@@ -3,10 +3,10 @@
 // Importante: esta pantalla solo es comodidad. Quien puede cambiar la lista de usuarios lo decide
 // firestore.rules en el servidor; un usuario normal no podría hacerlo aunque abriera la pantalla.
 
-import { $, compartir, el } from './util.js';
+import { $, compartir, el, ocupar } from './util.js';
+import { validarCampo, vigilar } from './validar.js';
 import { generarRespaldo, descargar } from './respaldo.js';
 
-const CORREO_VALIDO = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, getAjustes, retratos, toast }) {
   const dlg = $('#dlg-admin');
@@ -103,17 +103,24 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, getAju
     $('#usuarios-resumen').textContent = `${usuarios.length} usuario${usuarios.length === 1 ? '' : 's'} · ${usuarios.filter((u) => u.admin).length} administrador${usuarios.filter((u) => u.admin).length === 1 ? '' : 'es'}`;
   }
 
+  /** El correo se revisa mientras se escribe: si ya está en la lista se dice antes de agregarlo. */
+  const revisarCorreo = vigilar($('#u-correo'), (v, dejo) => {
+    if (!v.trim()) return { estado: dejo ? 'mal' : '', texto: dejo ? 'Escribe el correo.' : 'Con ese correo entrará a la app.' };
+    if (usuarios.some((u) => u.email === v.trim().toLowerCase())) return { estado: 'mal', texto: 'Ese correo ya está en la lista.' };
+    return validarCampo('correo', v, { dejo });
+  });
+
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     error('');
     const email = $('#u-correo').value.trim().toLowerCase();
     const nombre = $('#u-nombre').value.trim().slice(0, 80);
     const admin = $('#u-admin').checked;
-    if (!CORREO_VALIDO.test(email)) return error('Escribe un correo válido.');
-    if (usuarios.some((u) => u.email === email)) return error('Ese correo ya está en la lista.');
+    if (revisarCorreo().estado === 'mal') return $('#u-correo').focus();
     accion(`${email} ya tiene acceso. Envíale la invitación para que cree su contraseña.`, async () => {
       await api.crearUsuario({ email, nombre, admin, por: getUsuario().email });
       form.reset();
+      revisarCorreo.limpiar();
     });
   });
 
@@ -121,7 +128,7 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, getAju
     const jugadores = getJugadores();
     if (!jugadores.length) return toast('Todavía no hay jugadores para respaldar.');
     const estado = $('#respaldo-estado');
-    btnRespaldo.disabled = true;
+    ocupar(btnRespaldo, true);
     estado.hidden = false;
     try {
       const { blob, nombre, resumen } = await generarRespaldo(jugadores, api, usuarios, (hecho, total) => {
@@ -136,7 +143,7 @@ export function iniciarAdmin({ api, getUsuario, getJugadores, getEquipos, getAju
       estado.textContent = 'No se pudo preparar el respaldo. Revisa tu conexión e inténtalo de nuevo.';
       toast('No se pudo preparar el respaldo.', true);
     } finally {
-      btnRespaldo.disabled = false;
+      ocupar(btnRespaldo, false);
     }
   });
 }

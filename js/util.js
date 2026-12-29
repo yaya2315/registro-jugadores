@@ -1,6 +1,7 @@
 // Utilidades compartidas por la app, la impresión, el respaldo y la administración.
 
 import { claveEquipo } from './reglas.js';
+import { partirCoincidencia } from './validar.js';
 
 export const $ = (sel, raiz = document) => raiz.querySelector(sel);
 export const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
@@ -116,3 +117,13 @@ const DATOS = ['nombres', 'apellidos', 'dui', 'carnet', 'fechaNacimiento', 'insc
 export const datosDe = (p) => Object.fromEntries(DATOS.map((k) => [k, p[k] ?? '']));
 /** Marca que cambia cada vez que se guarda una foto nueva del jugador. */
 export const versionFoto = () => Date.now().toString(36);
+
+/** Botón trabajando: no se puede volver a tocar y se ve que algo pasa. */
+export function ocupar(boton, si, texto = '') {
+  boton.disabled = si;
+  if (si) { boton.setAttribute('aria-busy', 'true'); if (texto) { boton.dataset.texto = boton.textContent; boton.textContent = texto; } }
+  else { boton.removeAttribute('aria-busy'); if (boton.dataset.texto) { boton.textContent = boton.dataset.texto; delete boton.dataset.texto; } }
+}
+
+/** Texto con lo buscado marcado, para ver por qué salió en la lista. */
+export const resaltar = (texto, buscado) => partirCoincidencia(texto, buscado).map(([t, si]) => (si ? el('mark', { text: t }) : t));
