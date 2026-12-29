@@ -9,7 +9,7 @@ import { normalizar } from './parser.js';
 
 const VISIBLES = 8;
 
-export function iniciarPlantilla({ api, getUsuario, getJugadores, getAjustes, retratos, toast, abrirJugador, imprimirHoja }) {
+export function iniciarPlantilla({ api, getUsuario, getJugadores, getAjustes, retratos, toast, abrirJugador, imprimirHoja, verCarnets }) {
   const dlg = $('#dlg-plantilla');
   const buscar = $('#pt-buscar');
   let equipo = null; // { nombre, representante, ... } de la lista de equipos
@@ -125,7 +125,7 @@ export function iniciarPlantilla({ api, getUsuario, getJugadores, getAjustes, re
     $('#pt-titulo').textContent = equipo.nombre;
     $('#pt-cupo').textContent = `${n} de ${ajustes.cupo} jugadores inscritos`;
     $('#pt-cupo').classList.toggle('lleno', n >= ajustes.cupo);
-    $('#pt-datos').textContent = [ajustes.categoria, equipo.representante ? `Representante: ${equipo.representante}` : '', equipo.telefono].filter(Boolean).join(' · ');
+    $('#pt-datos').textContent = [ajustes.categoria, equipo.telefono ? `Tel. ${equipo.telefono}` : ''].filter(Boolean).join(' · ');
 
     $('#pt-agregar').textContent = sale ? 'Hacer un cambio' : 'Inscribir jugadores';
     const cambio = $('#pt-cambio');
@@ -133,10 +133,13 @@ export function iniciarPlantilla({ api, getUsuario, getJugadores, getAjustes, re
     if (sale) cambio.replaceChildren(el('span', { text: `Sale ${nombreCompleto(sale)}. Busca a quien entra en su lugar.` }), boton('Cancelar cambio', 'secundario', () => { sale = null; pintar(); }));
     pintarResultados();
 
-    const activos = inscritos(jugadores, equipo.nombre).sort((a, b) => Number(esJugador(a)) - Number(esJugador(b)) || porNombre(a, b));
+    const activos = inscritos(jugadores, equipo.nombre).sort(porNombre);
     const bajas = jugadores.filter((p) => estadoDe(p) === 'baja' && mismoEquipo(p.equipo, equipo.nombre)).sort(porNombre);
-    $('#pt-vacio').hidden = activos.length > 0;
-    $('#pt-inscritos').replaceChildren(...activos.map((p) => fila(p, {
+    const [suyos, representantes] = [activos.filter(esJugador), activos.filter((p) => !esJugador(p))];
+    $('#pt-vacio').hidden = suyos.length > 0;
+    $('#pt-sin-rep').hidden = representantes.length > 0;
+    $('#pt-sin-rep').textContent = equipo.representante ? `${equipo.representante}. No está inscrito en este equipo: búscalo abajo para agregarlo.` : 'Este equipo todavía no tiene representante.';
+    const filaInscrito = (p) => fila(p, {
       clase: p === sale ? 'sale' : '',
       acciones: [
         esJugador(p) ? boton('Cambiar por otro', 'secundario', () => { sale = p; pintar(); $('#pt-agregar').scrollIntoView({ block: 'start' }); buscar.focus(); }) : null,
@@ -144,7 +147,9 @@ export function iniciarPlantilla({ api, getUsuario, getJugadores, getAjustes, re
           if (confirm(`¿Dar de baja a ${nombreCompleto(p)}?\nDeja libre su lugar y no podrá entrar a otro equipo, pero puede volver a este.`)) mover([baja(p)], `${nombreCompleto(p)} quedó de baja.`);
         }),
       ].filter(Boolean),
-    })));
+    });
+    $('#pt-representantes').replaceChildren(...representantes.map(filaInscrito));
+    $('#pt-inscritos').replaceChildren(...suyos.map(filaInscrito));
     $('#pt-sec-bajas').hidden = !bajas.length;
     $('#pt-bajas').replaceChildren(...bajas.map((p) => {
       const no = motivo(p);
@@ -166,6 +171,7 @@ export function iniciarPlantilla({ api, getUsuario, getJugadores, getAjustes, re
     if (!lista.length) return toast('Este equipo todavía no tiene jugadores inscritos.');
     compartir(`${equipo.nombre}\nCódigos de los jugadores:\n${lista.map((p) => `${p.codigo || 'sin código'}  ${nombreCompleto(p)}`).join('\n')}`, toast);
   });
+  $('#pt-carnets').addEventListener('click', () => verCarnets(equipo.nombre));
   $('#pt-hoja').addEventListener('click', () => imprimirHoja(equipo.nombre));
 
   /** @param {object} e  equipo de la lista */

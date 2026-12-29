@@ -139,11 +139,16 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .hero-sub { margin: 2px 0 10px; font-size: .92rem; }
 /* En el teléfono el subtítulo sobra: cada línea cuenta */
 @media (max-width: 520px) { .hero-sub { display: none; } .hero h1 { margin-bottom: 10px; } }
-.stats { margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid rgba(255, 255, 255, .22); }
-.stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 0; padding: 8px 0; }
-.stats > div + div { padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, .22); }
-.stats dd { margin: 0; font-family: var(--titulares); font-size: 1.9rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.stats dt { font-size: .8rem; }
+.stats { display: flex; justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, .22); }
+.stats button { flex: 1 1 auto; display: grid; justify-items: start; padding: 8px 4px 8px 10px; border: 0; border-bottom: 3px solid transparent; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.stats button:first-child { padding-left: 0; }
+.stats button + button { border-left: 1px solid rgba(255, 255, 255, .22); }
+.stats button:hover { background: rgba(255, 255, 255, .08); }
+.stats button[aria-pressed="true"] { border-bottom-color: #8cc063; }
+.stats button:focus-visible { outline: 3px solid #8cc063; outline-offset: -3px; }
+.stats strong { font-family: var(--titulares); font-size: 1.9rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.stats span { font-size: .8rem; white-space: nowrap; }
+@media (max-width: 350px) { .stats span { font-size: .7rem; } .stats button { padding-left: 6px; padding-right: 2px; } }
 
 /* ---------- Lista ---------- */
 .contenedor { width: min(900px, 100%); margin: -40px auto 0; padding: 0 16px 120px; position: relative; }
@@ -558,7 +563,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 
 /* ---------- Letra de afiche ---------- */
 h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, .ficha-apellidos, .codigo, .estado, .etiqueta, .sello,
-.doc-card-t, .segmentado span, .equipo-info strong, .ca-equipo strong { font-family: var(--titulares); }
+.doc-card-t, .segmentado span, .equipo-info strong { font-family: var(--titulares); }
 .btn, .chip, .fab { font-weight: 600; font-size: 1.08rem; letter-spacing: .015em; }
 .btn.peq { font-size: 1rem; }
 .barra-marca { font-size: 1.35rem; font-weight: 700; text-transform: uppercase; }
@@ -573,7 +578,7 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 .doc-card-t { font-size: .95rem; font-weight: 600; letter-spacing: .03em; }
 .etiqueta, .sello { font-size: .98rem; font-weight: 600; }
 .segmentado span { font-size: 1.08rem; font-weight: 600; }
-.equipo-info strong, .ca-equipo strong { font-size: 1.3rem; font-weight: 700; line-height: 1.05; }
+.equipo-info strong { font-size: 1.3rem; font-weight: 700; line-height: 1.05; }
 .fab { padding: 0 20px; min-height: 52px; border: 1px solid rgba(0, 0, 0, .25); font-size: 1.15rem; font-weight: 700; }
 
 /* Cada fila se dibuja solo cuando entra en pantalla: con muchos jugadores la lista sigue ágil */
@@ -584,13 +589,6 @@ h1, h2, h3, h4, .btn, .chip, .fab, .barra-marca, .fila-equipo, .fila-apellidos, 
 
 /* ---------- Carnets ---------- */
 .ca-todos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-.ca-equipos { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--borde); }
-.ca-equipo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 14px 0; border-bottom: 1px solid var(--borde); }
-.ca-equipo > div { grid-column: 1 / -1; display: grid; gap: 2px; min-width: 0; }
-.ca-equipo strong { overflow-wrap: anywhere; }
-.ca-equipo span { color: var(--suave); font-size: .92rem; }
-@media (min-width: 560px) { .ca-equipo { grid-template-columns: 1fr auto auto; align-items: center; } .ca-equipo > div { grid-column: auto; } }
-
 #dlg-carnet[open] { display: grid; gap: 14px; }
 .cu-vista { display: grid; place-items: center; min-height: 160px; }
 .cu-vista canvas { width: 100%; height: auto; border: 1px solid var(--borde); }

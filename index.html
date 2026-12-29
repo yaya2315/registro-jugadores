@@ -99,12 +99,12 @@
           </div>
         </div>
         <p class="hero-sub">Todos los jugadores de la liga, con su código y su equipo</p>
-        <dl class="stats">
-          <div><dt>Jugadores</dt><dd id="st-total">0</dd></div>
-          <div><dt>Inscritos</dt><dd id="st-inscritos">0</dd></div>
-          <div><dt>Equipos</dt><dd id="st-equipos">0</dd></div>
-          <div><dt>Por revisar</dt><dd id="st-revisar">0</dd></div>
-        </dl>
+        <div class="stats" role="group" aria-label="Ir a cada sección">
+          <button type="button" data-ir="todos"><strong id="st-total">0</strong><span>Jugadores</span></button>
+          <button type="button" data-ir="representantes"><strong id="st-representantes">0</strong><span>Representantes</span></button>
+          <button type="button" data-ir="equipos"><strong id="st-equipos">0</strong><span>Equipos</span></button>
+          <button type="button" data-ir="revisar"><strong id="st-revisar">0</strong><span>Por revisar</span></button>
+        </div>
       </div>
     </section>
 
@@ -125,8 +125,8 @@
         <!-- Todo lo demás queda plegado hasta que se pulsa "Filtros" -->
         <div id="panel-filtros" class="panel-filtros" hidden>
         <div class="filtros" role="group" aria-label="Filtrar jugadores">
-          <button type="button" class="chip activo" data-filtro="todos">Todos</button>
-          <button type="button" class="chip" data-filtro="activo">Inscritos</button>
+          <button type="button" class="chip activo" data-filtro="todos">Jugadores</button>
+          <button type="button" class="chip" data-filtro="representantes">Representantes</button>
           <button type="button" class="chip" data-filtro="libre">Sin equipo</button>
           <button type="button" class="chip" data-filtro="baja">De baja</button>
           <button type="button" class="chip" data-filtro="revisar">Por revisar</button>
@@ -452,12 +452,31 @@
     </header>
     <div class="hoja-cuerpo">
       <p id="ca-estado" class="aviso info con-boton" role="status" hidden></p>
+      <section class="bloque" aria-label="Todos los equipos">
+        <h3>Todos los equipos de una vez</h3>
+        <p id="ca-total" class="ayuda"></p>
+        <div class="ca-todos">
+          <button id="ca-todos-imprimir" type="button" class="btn primario">Imprimir todos</button>
+          <button id="ca-todos-pdf" type="button" class="btn secundario">Descargar PDF</button>
+        </div>
+      </section>
+
+      <section id="ca-uno" class="bloque" aria-label="Un solo equipo">
+        <h3>Un solo equipo</h3>
+        <label class="campo"><span>Equipo</span><select id="ca-equipo"></select></label>
+        <p id="ca-equipo-info" class="ayuda"></p>
+        <div class="ca-todos">
+          <button id="ca-uno-imprimir" type="button" class="btn primario">Imprimir equipo</button>
+          <button id="ca-uno-pdf" type="button" class="btn secundario">Descargar PDF</button>
+        </div>
+      </section>
+
       <section class="bloque" aria-label="Pendientes de imprimir">
-        <h3>Pendientes de imprimir</h3>
+        <h3>Solo los pendientes</h3>
         <p id="ca-pendientes" class="ayuda"></p>
         <div class="ca-todos">
-          <button id="ca-pend-pdf" type="button" class="btn primario">Descargar PDF</button>
-          <button id="ca-pend-imprimir" type="button" class="btn secundario">Imprimir</button>
+          <button id="ca-pend-imprimir" type="button" class="btn primario" aria-label="Imprimir los pendientes">Imprimir</button>
+          <button id="ca-pend-pdf" type="button" class="btn secundario">Descargar PDF</button>
         </div>
       </section>
 
@@ -471,20 +490,6 @@
           <label class="check"><input id="ca-juntar" type="checkbox"><span>Juntar equipos en la misma hoja para gastar menos papel</span></label>
         </div>
         <p id="ca-ayuda" class="ayuda"></p>
-      </section>
-
-      <section class="bloque" aria-label="Todos los equipos">
-        <h3>Todos los equipos</h3>
-        <p id="ca-total" class="ayuda"></p>
-        <div class="ca-todos">
-          <button id="ca-todos-pdf" type="button" class="btn secundario">Descargar PDF</button>
-          <button id="ca-todos-imprimir" type="button" class="btn secundario">Imprimir</button>
-        </div>
-      </section>
-
-      <section class="bloque" aria-label="Por equipo">
-        <h3>Por equipo</h3>
-        <ul id="ca-equipos" class="ca-equipos"></ul>
       </section>
     </div>
   </dialog>
@@ -540,6 +545,12 @@
         <p id="pt-datos" class="ayuda"></p>
       </div>
 
+      <section class="bloque" aria-label="Representante">
+        <h3>Representante</h3>
+        <p id="pt-sin-rep" class="ayuda" hidden>Todavía no hay un representante registrado en este equipo.</p>
+        <ul id="pt-representantes" class="pt-lista"></ul>
+      </section>
+
       <section class="bloque" aria-label="Inscribir jugadores">
         <h3 id="pt-agregar">Inscribir jugadores</h3>
         <div id="pt-cambio" class="aviso info con-boton" hidden></div>
@@ -549,8 +560,8 @@
       </section>
 
       <section class="bloque" aria-label="Inscritos">
-        <h3>Inscritos</h3>
-        <p id="pt-vacio" class="ayuda" hidden>Todavía no hay nadie inscrito en este equipo.</p>
+        <h3>Jugadores</h3>
+        <p id="pt-vacio" class="ayuda" hidden>Todavía no hay jugadores inscritos en este equipo.</p>
         <ul id="pt-inscritos" class="pt-lista"></ul>
       </section>
       <section id="pt-sec-bajas" class="bloque" aria-label="De baja">
@@ -561,6 +572,7 @@
     </div>
     <footer class="hoja-pie pt-pie">
       <button id="pt-codigos" type="button" class="btn secundario">Enviar códigos</button>
+      <button id="pt-carnets" type="button" class="btn secundario">Carnets</button>
       <button id="pt-hoja" type="button" class="btn secundario">Hoja de inscripción</button>
     </footer>
   </dialog>

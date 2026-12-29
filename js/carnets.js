@@ -436,6 +436,7 @@ async function imprimirHojas(hojas, reverso, papel) {
 
 const archivo = (s) => normalizar(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'jugador';
 
+const MUCHOS = 60; // carnets que se pueden mandar directo a la impresora
 const SIN_CLAVE = 'Falta crear la clave de los carnets: entra una vez con una cuenta de administrador y vuelve a intentarlo.';
 
 export function iniciarCarnets({ api, getClave, getJugadores, getAjustes, retratos, equipoDe, toast }) {
@@ -462,6 +463,7 @@ export function iniciarCarnets({ api, getClave, getJugadores, getAjustes, retrat
     if (ocupado) return toast('Espera a que termine el anterior.');
     ocupado = true;
     estado.hidden = false;
+    estado.scrollIntoView({ block: 'nearest' });
     try {
       const op = opciones();
       const ajustes = getAjustes();
@@ -479,7 +481,7 @@ export function iniciarCarnets({ api, getClave, getJugadores, getAjustes, retrat
           const marca = await marcaDe(clave, p, ajustes);
           h.marcas.push(marca);
           const canvas = await dibujarCarnet(p, equipoDe(p.equipo), ajustes, marca);
-          h.carnets.push(await aBlob(canvas, 'image/jpeg', 0.92));
+          h.carnets.push(await aBlob(canvas, 'image/jpeg', total > 200 ? 0.85 : 0.92));
           canvas.width = 0; // libera la memoria enseguida (importa en teléfonos)
           estado.textContent = `Preparando carnets… ${++hechos} de ${total}`;
         }
@@ -492,6 +494,13 @@ export function iniciarCarnets({ api, getClave, getJugadores, getAjustes, retrat
       if (modo === 'pdf') {
         descargar(await hojasAPdf(hojas, reverso, op.papel, `Carnets ${nombre}`), `carnets-${archivo(nombre)}.pdf`);
         estado.replaceChildren(el('span', { text: `Listo: ${resumen}. Revisa tus descargas. ${consejo}` }), marcar);
+      } else if (total > MUCHOS) {
+        // Tantas imágenes juntas en la página agotan la memoria: se arma un PDF y se imprime desde ahí
+        estado.textContent = 'Armando el archivo para imprimir…';
+        const pdf = await hojasAPdf(hojas, reverso, op.papel, `Carnets ${nombre}`);
+        const url = URL.createObjectURL(pdf);
+        setTimeout(() => URL.revokeObjectURL(url), 30 * 60000);
+        estado.replaceChildren(el('span', { text: `${resumen}. Ábrelo e imprímelo desde ahí. ${consejo}` }), el('a', { class: 'btn primario peq', href: url, target: '_blank', text: 'Abrir para imprimir' }), marcar);
       } else {
         estado.replaceChildren(el('span', { text: `${resumen}. ${consejo}` }), marcar);
         await imprimirHojas(hojas, reverso, op.papel);
@@ -536,26 +545,36 @@ export function iniciarCarnets({ api, getClave, getJugadores, getAjustes, retrat
       $(`#ca-pend-${m}`).disabled = !pend.length;
       $(`#ca-todos-${m}`).disabled = !todos.length;
     }
+    // Un equipo: se conserva el que estaba elegido
+    const grupos = agruparPorEquipo(todos);
+    const elegido = selEquipo.value;
+    selEquipo.replaceChildren(...grupos.map((g) => el('option', { value: g.clave, text: `${g.nombre} (${g.jugadores.length})` })));
+    if (grupos.some((g) => g.clave === elegido)) selEquipo.value = elegido;
+    const g = grupos.find((x) => x.clave === selEquipo.value);
     const porImprimir = new Set(pend);
-    $('#ca-equipos').replaceChildren(
-      ...agruparPorEquipo(todos).map((g) => {
-        const sinFoto = g.jugadores.filter((p) => !tieneFoto(p)).length;
-        const faltan = g.jugadores.filter((p) => porImprimir.has(p)).length;
-        const hojasG = Math.ceil(g.jugadores.length / porHoja(op.papel));
-        return el(
-          'li',
-          { class: 'ca-equipo' },
-          el('div', {}, el('strong', { text: g.nombre }), el('span', { text: [plural(g.jugadores.length, 'carnet', 'carnets'), plural(hojasG, 'hoja', 'hojas'), faltan ? plural(faltan, 'pendiente', 'pendientes') : '', sinFoto ? `${sinFoto} sin foto` : ''].filter(Boolean).join(' · ') })),
-          el('button', { type: 'button', class: 'btn secundario peq', text: 'Descargar PDF', 'aria-label': `Descargar PDF de ${g.nombre}`, onclick: () => producir('pdf', [g], g.nombre, $('#ca-estado')) }),
-          el('button', { type: 'button', class: 'btn secundario peq', text: 'Imprimir', 'aria-label': `Imprimir ${g.nombre}`, onclick: () => producir('imprimir', [g], g.nombre, $('#ca-estado')) }),
-        );
-      }),
-    );
+    const faltan = g?.jugadores.filter((p) => porImprimir.has(p)).length;
+    const sinFoto = g?.jugadores.filter((p) => !tieneFoto(p)).length;
+    $('#ca-equipo-info').textContent = g ? [detalle(g.jugadores), faltan ? plural(faltan, 'pendiente', 'pendientes') : 'todos ya impresos', sinFoto ? `${sinFoto} sin foto` : ''].filter(Boolean).join(' · ') : 'Todavía no hay equipos con jugadores inscritos.';
+    selEquipo.disabled = !g;
+    for (const m of ['pdf', 'imprimir']) $(`#ca-uno-${m}`).disabled = !g;
   }
-  $('#btn-carnets').addEventListener('click', () => { if (!ocupado) $('#ca-estado').hidden = true; pintar(); dlg.showModal(); });
+  const selEquipo = $('#ca-equipo');
+  selEquipo.addEventListener('change', pintar);
+  const grupoElegido = () => agruparPorEquipo(conCarnet()).filter((g) => g.clave === selEquipo.value);
+
+  /** Abre la pantalla de carnets; con un equipo, ya elegido. */
+  function abrir(equipo = '') {
+    if (!ocupado) $('#ca-estado').hidden = true;
+    pintar();
+    if (equipo) { selEquipo.value = claveEquipo(equipo); pintar(); }
+    dlg.showModal();
+    if (equipo) $('#ca-uno').scrollIntoView({ block: 'start' });
+  }
+  $('#btn-carnets').addEventListener('click', () => abrir());
   for (const m of ['pdf', 'imprimir']) {
     $(`#ca-pend-${m}`).addEventListener('click', () => producir(m, agruparPorEquipo(pendientes()), 'pendientes', $('#ca-estado')));
     $(`#ca-todos-${m}`).addEventListener('click', () => producir(m, agruparPorEquipo(conCarnet()), 'todos los equipos', $('#ca-estado')));
+    $(`#ca-uno-${m}`).addEventListener('click', () => { const [g] = grupoElegido(); if (g) producir(m, [g], g.nombre, $('#ca-estado')); });
   }
 
   /* --- Un jugador --- */
@@ -606,5 +625,5 @@ export function iniciarCarnets({ api, getClave, getJugadores, getAjustes, retrat
     if (p && p !== actual) mostrarUno(p);
   }
 
-  return { abrirUno, refrescar, pendientes };
+  return { abrir, abrirUno, refrescar, pendientes };
 }

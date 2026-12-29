@@ -110,6 +110,7 @@ async function iniciar() {
     api, getUsuario: () => usuario, getJugadores: () => players, getAjustes: ajustes, retratos, toast,
     abrirJugador: (id) => abrirDetalle(id),
     imprimirHoja: (nombre) => abrirPlanilla(claveEquipo(nombre)),
+    verCarnets: (nombre) => carnets.abrir(nombre),
   });
   const retratoDe = retratos.nodo;
 
@@ -282,10 +283,12 @@ async function iniciar() {
   const equiposActuales = () => equipos.lista().map((e) => [e.clave, e.nombre]);
 
   function pintarStats(equipos) {
-    $('#st-total').textContent = players.length;
-    $('#st-inscritos').textContent = players.filter((p) => estadoDe(p) === 'activo' && esJugador(p)).length;
+    const jugadores = players.filter(esJugador).length;
+    $('#st-total').textContent = jugadores;
+    $('#st-representantes').textContent = players.length - jugadores;
     $('#st-equipos').textContent = equipos.length;
     $('#st-revisar').textContent = players.filter((p) => problemas(p, ajustes()).length).length;
+    for (const b of $$('.stats button')) if (b.dataset.ir !== 'equipos') b.setAttribute('aria-pressed', String(b.dataset.ir === filtro.doc));
   }
 
   function pintarEquipos(equipos) {
@@ -311,6 +314,23 @@ async function iniciar() {
     $('#btn-filtros').setAttribute('aria-label', activos ? `Filtros, ${activos} activo${activos === 1 ? '' : 's'}` : 'Filtros');
   }
 
+  /**
+   * ¿Va en la sección que se está viendo? Los representantes no se mezclan con los jugadores: tienen la suya, y
+   * además salen al buscar y al filtrar por un equipo.
+   */
+  function enSeccion(p, buscando) {
+    if (filtro.doc === 'revisar') return problemas(p, ajustes()).length > 0;
+    if (filtro.doc === 'representantes') return !esJugador(p);
+    if (filtro.doc === 'todos') return esJugador(p) || buscando || !!filtro.equipo;
+    return esJugador(p) && estadoDe(p) === filtro.doc;
+  }
+
+  function verSeccion(doc) {
+    filtro.doc = doc;
+    $$('.chip').forEach((c) => c.classList.toggle('activo', c.dataset.filtro === doc));
+    pintarLista();
+  }
+
   function pintarLista() {
     actualizarContadorFiltros();
     const equipos = equiposActuales();
@@ -321,19 +341,23 @@ async function iniciar() {
     const codigo = leerCodigo(texto); // «mr 32» encuentra a MR032
     const filtrados = ordenar(
       players.filter((p) => {
-        if (filtro.doc === 'revisar' ? !problemas(p, ajustes()).length : filtro.doc !== 'todos' && estadoDe(p) !== filtro.doc) return false;
+        if (!enSeccion(p, !!texto)) return false;
         if (filtro.equipo && claveEquipo(p.equipo) !== filtro.equipo) return false;
         if (!texto || (codigo && p.codigo === codigo)) return true;
         return normalizar([p.codigo, p.nombres, p.apellidos, p.nombres, p.dui, p.inscripcion, p.carnet, p.equipo, p.posicion, p.telefono].join(' ')).includes(texto);
       }),
     );
 
+    if (filtro.equipo) filtrados.sort((a, b) => Number(esJugador(a)) - Number(esJugador(b))); // en un equipo, el representante arriba
     ponerFilas(filtrados);
-    $('#resumen').textContent = players.length ? `${filtrados.length} de ${plural(players.length, 'jugador', 'jugadores')}` : '';
+    const n = filtrados.length;
+    const [j, r] = [filtrados.filter(esJugador).length, filtrados.filter((p) => !esJugador(p)).length];
+    $('#resumen').textContent = !players.length ? '' : filtro.doc === 'revisar' ? `${n} por revisar. Debajo de cada nombre dice qué le falta.`
+      : [j || !r ? plural(j, 'jugador', 'jugadores') : '', r ? plural(r, 'representante', 'representantes') : ''].filter(Boolean).join(' y ');
     const vacio = $('#vacio');
     vacio.hidden = filtrados.length > 0;
     $('#vacio-texto').textContent = players.length
-      ? 'Ningún jugador coincide con tu búsqueda.'
+      ? filtro.doc === 'revisar' && !texto ? 'No hay nadie por revisar.' : filtro.doc === 'representantes' && !texto ? 'Todavía no hay representantes. Regístralos en «Nuevo jugador», eligiendo Representante.' : 'Nadie coincide con tu búsqueda.'
       : 'Aún no hay jugadores. Pulsa «Nuevo jugador» y toma la foto de su ficha o de su DUI.';
   }
 
@@ -391,10 +415,16 @@ async function iniciar() {
   $('#sel-equipo').addEventListener('change', (ev) => { filtro.equipo = ev.target.value; pintarLista(); });
   $('#sel-orden').addEventListener('change', (ev) => { filtro.orden = ev.target.value; pintarLista(); });
   $$('.chip').forEach((chip) =>
-    chip.addEventListener('click', () => {
-      filtro.doc = chip.dataset.filtro;
-      $$('.chip').forEach((c) => c.classList.toggle('activo', c === chip));
-      pintarLista();
+    chip.addEventListener('click', () => verSeccion(chip.dataset.filtro)),
+  );
+  // Los contadores de arriba llevan a su sección, completa: sin búsqueda ni equipo puestos de antes
+  $$('.stats button').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (b.dataset.ir === 'equipos') return $('#btn-equipos').click();
+      $('#buscar').value = '';
+      filtro.equipo = $('#sel-equipo').value = '';
+      verSeccion(b.dataset.ir);
+      $('#resumen').scrollIntoView({ block: 'nearest' });
     }),
   );
 
