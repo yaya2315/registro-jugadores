@@ -751,7 +751,6 @@ button.pt-quien:focus-visible { outline: 3px solid var(--verde); outline-offset:
 .campo-otras { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 500; }
 
 /* Aviso de edad */
-#dlg-edad { border-top: 6px solid var(--error); }
 #dlg-edad h2 { color: var(--error); }
 .ed-texto { display: grid; gap: 8px; }
 .ed-texto p { margin: 0; }
