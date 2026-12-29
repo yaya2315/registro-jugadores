@@ -1630,9 +1630,10 @@ async function iniciar() {
     btn.textContent = 'Guardando…';
     try {
       const actualizando = !!existente;
+      const faltan = problemas({ ...(editando ?? existente), ...datos }, ajustes());
       const resultado = await api.guardar({ id: editando?.id ?? existente?.id, datos, fotos, usuario: usuario.email, borrarAntiguas: !!editando?.tipo, codigoDesde: siguienteNumero(players, prefijoCodigo(datos)) });
       cerrarFormulario();
-      toast(actualizando ? 'Ficha actualizada. No se creó otro jugador.' : editando ? 'Cambios guardados.' : 'Jugador guardado.');
+      toast(`${actualizando ? 'Ficha actualizada. No se creó otro jugador.' : editando ? 'Cambios guardados.' : 'Jugador guardado.'}${faltan.length ? ` Quedó en «Por revisar»: ${faltan.join('. ')}.` : ''}`);
       const { id } = resultado;
       confirmarEnLista(() => {
         const p = players.find((x) => x.id === id);

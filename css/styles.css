@@ -385,7 +385,7 @@ code { background: var(--verde-claro); padding: 3px 8px; border-radius: var(--ra
 .toast {
   position: fixed; left: 50%; bottom: max(90px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: #1d2218; color: #fff; padding: 12px 18px; border-radius: var(--radio); z-index: 50;
-  max-width: calc(100vw - 32px); font-size: .95rem;
+  width: max-content; max-width: calc(100vw - 32px); font-size: .95rem;
 }
 .toast.error { background: #8c1d18; }
 

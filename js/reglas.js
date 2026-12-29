@@ -137,6 +137,7 @@ export function problemas(p, ajustes) {
     const edad = motivoEdad(p, ajustes);
     if (edad) lista.push(edad);
   }
+  if (!String(p.inscripcion ?? '').trim()) lista.push('Falta el N.º de inscripción'); // se registró sin su ficha
   if (!p.apellidos) lista.push('Faltan los apellidos');
   if (!p.dui) lista.push('Falta el DUI');
   else if (!validarDUI(p.dui)) lista.push('El número de DUI no es válido');

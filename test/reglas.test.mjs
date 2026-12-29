@@ -45,9 +45,10 @@ assert.equal(entra({ equipo: 'Nuevo', estado: 'baja' }, 'nuevo'), ''); // reingr
 assert.match(entra({ fechaNacimiento: '2005-01-01' }, 'Nuevo'), /Tiene 2\d años/);
 
 // Revisión
-assert.deepEqual(R.problemas({ nombres: 'A', apellidos: 'B', dui: '12345678-4', fotoV: '1', ...mayor }, aj), []);
-assert.deepEqual(R.problemas({ nombres: 'A', dui: '12345678-9' }, aj), ['Falta la foto', 'Falta la fecha de nacimiento', 'Faltan los apellidos', 'El número de DUI no es válido']);
-assert.deepEqual(R.problemas({ apellidos: 'B', dui: '12345678-4', funcion: 'representante' }, aj), []);
+assert.deepEqual(R.problemas({ nombres: 'A', apellidos: 'B', dui: '12345678-4', inscripcion: '7', fotoV: '1', ...mayor }, aj), []);
+assert.deepEqual(R.problemas({ nombres: 'A', apellidos: 'B', dui: '12345678-4', inscripcion: ' ', fotoV: '1', ...mayor }, aj), ['Falta el N.º de inscripción']); // registrado sin ficha
+assert.deepEqual(R.problemas({ nombres: 'A', dui: '12345678-9' }, aj), ['Falta la foto', 'Falta la fecha de nacimiento', 'Falta el N.º de inscripción', 'Faltan los apellidos', 'El número de DUI no es válido']);
+assert.deepEqual(R.problemas({ apellidos: 'B', dui: '12345678-4', inscripcion: '8', funcion: 'representante' }, aj), []);
 
 // Carnet: pendiente al inscribirse y cuando cambia algo impreso; una nota o el teléfono no cuentan
 const p = { ...activo, ...mayor, nombres: 'A', apellidos: 'B', codigo: 'BX001', fotoV: 'q' };
